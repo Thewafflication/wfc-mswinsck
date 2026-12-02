@@ -2,8 +2,7 @@
 
 **Content type:** Project requirement
 
-**Status:** Proposed (written from the library README; the registration
-behaviour already exists and is tested)
+**Status:** Implemented
 
 ## Statement
 
@@ -50,3 +49,11 @@ user, under WFC's own identifiers and the Microsoft ones.
 ## Relationships
 
 - **Related:** `REQ-0001` (the control the DLL describes).
+
+## Implementation Record
+
+Verified by `TC-0004`.
+
+Status set by the MP-0010 requirement triage of WFC
+(`planning/MP-0010-requirement-triage.md` in `Thewafflication/wfc`,
+2026-12-02).
