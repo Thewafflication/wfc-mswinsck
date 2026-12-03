@@ -5,8 +5,11 @@
 ## Scope and evidence
 
 The documented target is MSWINSCK.OCX 6.1.98. The Microsoft class ID and
-ProgID in [COMPATIBILITY.md](COMPATIBILITY.md) remain unconfirmed against a
-reference installation. WFC integrates the socket layer; the standalone COM
+ProgID in [COMPATIBILITY.md](COMPATIBILITY.md) match the captured type library
+and the 32-bit registry of the installed 6.00.8169 control. Its SHA-256 is
+`BF7E47C16D7E1C0E88534F4EF95E09D0FD821ED1A06B0D95A389B35364B63FF5`.
+The documented 6.1.98 target label still needs reconciliation.
+WFC integrates the socket layer; the standalone COM
 factory creates table-driven objects without sockets or socket events. The
 table lists 22 members and seven events; state, error and event parity is not
 measured. REQ-0001 records the current network behavior and limitations.

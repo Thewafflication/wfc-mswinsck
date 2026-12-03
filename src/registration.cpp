@@ -23,7 +23,7 @@ const wfc::registration::Library kLibrary{L"mswinsck", L"" WFC_LIB_VERSION,
 const wfc::registration::ComClass kClasses[] = {
     {L"Winsock", L"{321E9CDB-8E15-5447-9E85-37085D23CD1E}",
      L"WFC.MSWinsockLib.Winsock", L"{248DD896-BB45-11CF-9ABC-0080C7E7B78D}",
-     L"MSWinsockLib.Winsock.1"},
+     L"MSWinsock.Winsock.1"},
 };
 
 HMODULE this_module() {

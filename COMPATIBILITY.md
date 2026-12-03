@@ -28,7 +28,11 @@ status is tracked in WFC until the behaviour moves into this library (see the
 ## Known gaps
 
 - Per-member behaviour is not measured yet.
-- The class id {248DD896-BB45-11CF-9ABC-0080C7E7B78D} and the ProgID MSWinsockLib.Winsock.1 were written from memory and are not yet checked against a Microsoft installation.
+- Microsoft identifiers were checked against the installed x86
+  MSWINSCK.OCX 6.00.8169: its class ID is
+  `{248DD896-BB45-11CF-9ABC-0080C7E7B78D}` and its registered ProgID is
+  `MSWinsock.Winsock.1`. The target label 6.1.98 still needs reconciliation
+  with that reference version.
 - COM-created objects expose the member table, but do not provide the full
   control behavior of the WFC evaluator; see `src/registration.cpp` and
   `tests/dll_check.h`.

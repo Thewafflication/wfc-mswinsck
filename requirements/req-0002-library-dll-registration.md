@@ -19,7 +19,8 @@
   the DLL as in-process server. `DllUnregisterServer` removes everything it
   wrote.
 - **Microsoft identifiers.** With `WFC_REGISTER_MICROSOFT_IDS=1` the class is
-  also served under the Microsoft ProgID and class id; what was registered
+  also served under `MSWinsock.Winsock.1` and the Microsoft class id; what was
+  registered
   there before is saved and restored by the unregistration.
 - **Scope.** `WFC_REGISTER_SCOPE=user|machine` picks the registry.
 - **Class factory.** `DllGetClassObject` answers `CLASS_E_CLASSNOTAVAILABLE`
