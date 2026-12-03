@@ -1,6 +1,6 @@
 # wfc-mswinsck: compatibility completion plan
 
-**Status:** Proposed; baseline 2026-12-03. **Version:** 0.6.2.
+**Status:** Proposed; baseline 2026-12-03. **Version:** 0.6.3.
 
 **Reference target:** MSWINSCK.OCX 6.1.98.
 
@@ -23,11 +23,11 @@ change with requirements, tests and evidence updated together.
 
 ### M1: Surface and baseline
 
-- [ ] **M1.1** Confirm Microsoft class identity and reconcile factory
+- [x] **M1.1** Confirm Microsoft class identity and reconcile factory
   documentation with DLL tests.
-- [ ] **M1.2** Inventory the 22 members, seven events, state transitions and
+- [ ] **M1.2** Inventory the 25 member rows, seven events, state transitions and
   errors against requirements and tests.
-- [ ] **M1.3** Classify WFC and standalone COM behavior separately.
+- [x] **M1.3** Classify WFC and standalone COM behavior separately.
 
 **Progress:** See the [M1 evidence inventory](M1-EVIDENCE.md). The remaining
 unchecked work and scope decisions are open.

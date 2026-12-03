@@ -1,7 +1,8 @@
 # Winsock type-library surface comparison
 
-**Status:** Baseline; the comparison records the captured type library, not
-runtime behavior. Reference: MSWINSCK.OCX 6.00.8169, MSWinsockLib 1.0,
+**Status:** Historical baseline for 0.6.2. Version 0.6.3 uses the captured
+table recorded in [M1 evidence](M1-EVIDENCE.md). The reference capture is
+from MSWINSCK.OCX 6.00.8169, MSWinsockLib 1.0, with file
 SHA-256 `BF7E47C16D7E1C0E88534F4EF95E09D0FD821ED1A06B0D95A389B35364B63FF5`.
 The reference capture is `mswinsck-1.0-type-library.json` in WFC's evidence.
 
@@ -53,9 +54,9 @@ these values must not be changed without checking dependent hosting paths.
 | SendProgress | m | Void / 3 | Void / 7 |
 | SendComplete | m | Void / 4 | Void / 6 |
 
-## Next steps
+## Findings at baseline
 
-Compare parameter signatures, determine how the IDs are used in standalone
-COM and WFC, and add independent regression cases before correcting the
-confirmed discrepancies. Establish whether the target label 6.1.98 names
-the same binary as the 6.00.8169 capture.
+The captured parameter names, types and optional flags match the old
+metadata for the overlapping members and events. Standalone COM uses the
+dispatch IDs directly, so the mismatches affect clients that pass Microsoft
+IDs. The evaluator finds members and events by name.

@@ -1,16 +1,17 @@
 # wfc-mswinsck: compatibility with mswinsck.ocx
 
-Target: **MSWINSCK.OCX 6.1.98 (Visual Basic 6.0 SP6)**. Library version: **0.6.2**.
+Target: **MSWINSCK.OCX 6.1.98 (Visual Basic 6.0 SP6)**. Library version: **0.6.3**.
 
-Written by hand from the documented members of the control; the socket layer is `src/winsock_io.cpp`.
+Generated from the captured MSWinsockLib 1.0 type library in Microsoft
+MSWINSCK.OCX 6.00.8169. The socket layer is `src/winsock_io.cpp`.
 
 ## Surface
 
 | Class | Members | Events | Table | Behaviour |
 | --- | ---: | ---: | --- | --- |
-| Winsock | 22 | 7 | listed | in the WFC evaluator |
+| Winsock | 25 | 7 | listed | in the WFC evaluator |
 
-1 class(es), 22 members and 7 events are in
+1 class(es), 25 members and 7 events are in
 the table. *Table* means the member exists with the Microsoft name, kind, type
 and dispatch id. *Behaviour* is implemented by the WFC evaluator and covered by
 its corpus and GUI tests (WFC test names `TC-MP0006-*`, `TC-MP0002-corpus-*`; the corpus program of this library is `TC-0005`); per-member behaviour
@@ -21,7 +22,7 @@ status is tracked in WFC until the behaviour moves into this library (see the
 
 | Item | WFC | Microsoft |
 | --- | --- | --- |
-| ProgID and class id | `WFC.MSWinsockLib.<Class>`, a fixed UUID per class | `MSWinsockLib.<Class>`, the Microsoft class id |
+| ProgID and class id | `WFC.MSWinsockLib.<Class>`, a fixed UUID per class | `MSWinsock.Winsock.1`, the Microsoft class id |
 | Selected by | the default | `WFC_REGISTER_MICROSOFT_IDS=1` (the previous server is saved and restored on unregister) |
 | COM creation | `DllGetClassObject` returns a class factory for listed classes; objects expose table-driven `IDispatch` | n/a |
 

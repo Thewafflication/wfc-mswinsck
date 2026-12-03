@@ -10,8 +10,8 @@
 \def\TCID{TC-0001}
 \def\TCTitle{Winsock member table}
 \def\TCPurpose{Verify that the member table of the library describes the
-\texttt{Winsock} class with named members of known kinds and events that are
-methods.}
+\texttt{Winsock} class with the captured MSWinsockLib 1.0 names, accessor
+kinds and dispatch IDs.}
 \def\TCPriority{\TCPriorityMedium}
 
 \def\TCRequirementRef{REQ-0001}
@@ -36,9 +36,9 @@ static or shared. CTest runs the program with a 120 second timeout.}
   \item The program reads the class list and compares its size and class
     names with the expected list, which is the single class
     \texttt{Winsock}.
-  \item For each class it checks that the class has members, that each member
-    has a non-empty name and a kind of \texttt{g}, \texttt{l}, \texttt{s} or
-    \texttt{m}, and that each event has the kind \texttt{m}.
+  \item Compare the names, kinds and dispatch IDs of all 25 member rows
+    and seven events with the reference entries. Require exactly one match
+    for every entry.
 \end{enumerate}}
 \def\TCExpectedResult{The program exits with status 0 and prints
 \texttt{mswinsck: 1 classes}; no \texttt{FAIL} line is written.}

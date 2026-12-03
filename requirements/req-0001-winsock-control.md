@@ -16,6 +16,10 @@ control)
   `Connect`, `GetData`, `Listen`, `PeekData`, `SendData`; events `Close`,
   `Connect`, `ConnectionRequest`, `DataArrival`, `Error`, `SendComplete`,
   `SendProgress`; constants `sck*`.
+- **Dispatch metadata.** The table shall expose all 25 member rows and seven
+  events from the MSWinsockLib 1.0 capture with their names, accessor kinds
+  and dispatch IDs. This includes `AboutBox` and the default `_RemoteHost`
+  property, whose runtime behavior is outside this surface check.
 - **States.** 0 closed, 1 open (bound), 2 listening, 6 connecting, 7 connected,
   8 closing, 9 error. `Connect` and `Listen` and `Bind` from a state other than
   closed raise 40020; `SendData` on an unconnected TCP socket raises 40006;
@@ -49,7 +53,7 @@ multicast options.
 
 **References:** `TC-0001`, `TC-0002`, `TC-0003`, `TC-0005`
 
-- `TC-0001` checks the member table (the class, the members and the events).
+- `TC-0001` checks the class and every captured member and event dispatch ID.
 - `TC-0002` checks the state rules (the states, errors 40006 and 40020).
 - `TC-0003` checks the socket layer over loopback (TCP and UDP).
 - `TC-0005` runs the corpus program `196-ocx-winsock-dialog` (TCP and UDP

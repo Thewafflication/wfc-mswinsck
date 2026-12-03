@@ -11,10 +11,17 @@ and the 32-bit registry of the installed 6.00.8169 control. Its SHA-256 is
 The documented 6.1.98 target label still needs reconciliation.
 WFC integrates the socket layer; the standalone COM
 factory creates table-driven objects without sockets or socket events. The
-table lists 22 members and seven events; state, error and event parity is not
+table lists 25 member rows and seven events; state, error and event parity is not
 measured. REQ-0001 records the current network behavior and limitations.
-The [surface comparison](TYPELIB-COMPARISON.md) records the captured member
-and event names, types and dispatch IDs against the current library table.
+The [surface comparison](TYPELIB-COMPARISON.md) records the old table.
+Version 0.6.3 uses the captured names, kinds, types, dispatch IDs and parameter
+metadata for all 25 member rows and seven events. TC-0001 checks every
+name, accessor kind and dispatch ID.
+
+The evaluator looks up members and events by name. Standalone IDispatch uses
+the numeric IDs from the table. Clients that cached or hard-coded WFC-only
+IDs from 0.6.2 must resolve them again. `AboutBox` and `_RemoteHost` have
+metadata entries, with reference behavior still open.
 
 ## Requirement inventory
 
