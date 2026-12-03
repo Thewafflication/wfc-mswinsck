@@ -23,14 +23,15 @@ status is tracked in WFC until the behaviour moves into this library (see the
 | --- | --- | --- |
 | ProgID and class id | `WFC.MSWinsockLib.<Class>`, a fixed UUID per class | `MSWinsockLib.<Class>`, the Microsoft class id |
 | Selected by | the default | `WFC_REGISTER_MICROSOFT_IDS=1` (the previous server is saved and restored on unregister) |
-| COM creation | `DllGetClassObject` reports the class as not available | n/a |
+| COM creation | `DllGetClassObject` returns a class factory for listed classes; objects expose table-driven `IDispatch` | n/a |
 
 ## Known gaps
 
 - Per-member behaviour is not measured yet.
 - The class id {248DD896-BB45-11CF-9ABC-0080C7E7B78D} and the ProgID MSWinsockLib.Winsock.1 were written from memory and are not yet checked against a Microsoft installation.
-- `DllGetClassObject` does not create controls yet; a program that creates the
-  control through COM does not get one from this library (roadmap 0.7).
+- COM-created objects expose the member table, but do not provide the full
+  control behavior of the WFC evaluator; see `src/registration.cpp` and
+  `tests/dll_check.h`.
 
 ## How it is checked
 
