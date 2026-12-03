@@ -1,5 +1,11 @@
 # wfc-mswinsck roadmap
 
+**Planning update (2026-12-03):** The proposed
+[completion plan](COMPLETION-PLAN.md) controls the next milestones and
+increments. The older tracks and checklists below are historical context;
+verify their version and status claims against current evidence.
+
+
 Library: **Winsock** (`mswinsck.ocx`), the WFC replacement for `mswinsck.ocx`.
 Current version **0.6.2**, targeting **MSWINSCK.OCX 6.1.98 (Visual Basic 6.0 SP6)**.
 

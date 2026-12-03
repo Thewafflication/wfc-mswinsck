@@ -1,5 +1,17 @@
 # wfc-mswinsck
 
+
+## Current compatibility status
+
+Version 0.6.2. The WFC evaluator uses a nonblocking socket layer with loopback
+tests. Per-member reference parity is unmeasured; documented gaps include byte
+arrays, asynchronous name resolution and event behavior. COM-created objects
+do not yet provide functional socket behavior.
+
+See the [completion plan](COMPLETION-PLAN.md) for milestones, increments,
+evidence and exit criteria. The plan is proposed; unchecked work and
+reference behavior are not yet verified.
+
 Winsock for WFC: the native replacement for `mswinsck.ocx` (library MSWinsockLib).
 
 - `src/mswinsck_tables.cpp` the member table of the control.
