@@ -13,6 +13,8 @@ WFC integrates the socket layer; the standalone COM
 factory creates table-driven objects without sockets or socket events. The
 table lists 22 members and seven events; state, error and event parity is not
 measured. REQ-0001 records the current network behavior and limitations.
+The [surface comparison](TYPELIB-COMPARISON.md) records the captured member
+and event names, types and dispatch IDs against the current library table.
 
 ## Requirement inventory
 
