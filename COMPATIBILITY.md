@@ -1,6 +1,6 @@
 # wfc-mswinsck: compatibility with mswinsck.ocx
 
-Target: **MSWINSCK.OCX 6.1.98 (Visual Basic 6.0 SP6)**. Library version: **0.6.3**.
+Target: **MSWINSCK.OCX 6.1.98 (Visual Basic 6.0 SP6)**. Library version: **0.6.4**.
 
 Generated from the captured MSWinsockLib 1.0 type library in Microsoft
 MSWINSCK.OCX 6.00.8169. The socket layer is `src/winsock_io.cpp`.

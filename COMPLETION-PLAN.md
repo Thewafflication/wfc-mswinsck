@@ -1,6 +1,6 @@
 # wfc-mswinsck: compatibility completion plan
 
-**Status:** Proposed; baseline 2026-12-03. **Version:** 0.6.3.
+**Status:** Proposed; baseline 2026-12-03. **Version:** 0.6.4.
 
 **Reference target:** MSWINSCK.OCX 6.1.98.
 
