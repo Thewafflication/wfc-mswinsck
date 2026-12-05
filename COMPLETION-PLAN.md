@@ -25,12 +25,13 @@ change with requirements, tests and evidence updated together.
 
 - [x] **M1.1** Confirm Microsoft class identity and reconcile factory
   documentation with DLL tests.
-- [ ] **M1.2** Inventory the 25 member rows, seven events, state transitions and
+- [x] **M1.2** Inventory the 25 member rows, seven events, state transitions and
   errors against requirements and tests.
 - [x] **M1.3** Classify WFC and standalone COM behavior separately.
 
-**Progress:** See the [M1 evidence inventory](M1-EVIDENCE.md). The remaining
-unchecked work and scope decisions are open.
+**Exit recorded 2026-12-05.** The [M1 evidence inventory](M1-EVIDENCE.md)
+links the captured surface and current tests. Runtime comparisons and
+the target/reference version distinction carry forward to M2.
 
 **Exit:** All increments have linked evidence or an explicitly approved
 variance; the milestone status and remaining work are recorded.

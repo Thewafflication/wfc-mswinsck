@@ -59,6 +59,8 @@ id.}
     to \texttt{LocalPort}, accepts the method \texttt{Close}, does not know an
     unknown name, refuses aggregation, and \texttt{DllCanUnloadNow} answers
     \texttt{S\_OK} after the release.
+  \item Read dispatch ID 0 and check for an empty String. Set the host
+    through ID 0 and read ID 10. Then set ID 10 and read ID 0.
 \end{enumerate}}
 \def\TCExpectedResult{The program exits with status 0 and prints
 \texttt{mswinsck: exports, version \ldots{} and registration are right} and

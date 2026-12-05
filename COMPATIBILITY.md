@@ -26,6 +26,10 @@ status is tracked in WFC until the behaviour moves into this library (see the
 | Selected by | the default | `WFC_REGISTER_MICROSOFT_IDS=1` (the previous server is saved and restored on unregister) |
 | COM creation | `DllGetClassObject` returns a class factory for listed classes; objects expose table-driven `IDispatch` | n/a |
 
+The standalone COM object shares one String between `RemoteHost` and
+the default `_RemoteHost` member. TC-0004 verifies both directions through
+the captured dispatch IDs.
+
 ## Known gaps
 
 - Per-member behaviour is not measured yet.

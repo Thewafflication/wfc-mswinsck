@@ -20,8 +20,10 @@ name, accessor kind and dispatch ID.
 
 The evaluator looks up members and events by name. Standalone IDispatch uses
 the numeric IDs from the table. Clients that cached or hard-coded WFC-only
-IDs from 0.6.2 must resolve them again. `AboutBox` and `_RemoteHost` have
-metadata entries, with reference behavior still open.
+IDs from 0.6.2 must resolve them again. The standalone COM test covers
+`_RemoteHost` and `RemoteHost` sharing one String. The alias follows from
+the captured default member type and name. Live reference behavior,
+including `AboutBox`, remains open.
 
 ## Requirement inventory
 
@@ -34,9 +36,19 @@ for scope and the test index for actual execution paths.
 | [REQ-0001](requirements/req-0001-winsock-control.md) | Winsock control (`MSWinsockLib.Winsock`) | TC-0001, TC-0002, TC-0003, TC-0005 |
 | [REQ-0002](requirements/req-0002-library-dll-registration.md) | Library DLL and registration with Windows | TC-0004 |
 
-## Remaining M1 work
+## State and behavior evidence
 
-Complete the member-level and behavior-level matrix, identify reference
-fixtures and environment details, and resolve scope decisions in the
-[completion plan](COMPLETION-PLAN.md). A test ID in this inventory identifies
-an existing test; it does not imply that all associated behavior is verified.
+The captured member and event rows are listed in the
+[type-library comparison](TYPELIB-COMPARISON.md). TC-0001 checks their names,
+kinds and dispatch IDs in the current build.
+
+| Boundary | Current evidence | Open reference work |
+| --- | --- | --- |
+| State guards | TC-0002 checks 40006 and 40020, Listen from Closed/Open, and the Closed guard for Bind, Connect, Accept and Protocol | Compare rejection order and transitional states |
+| TCP and UDP transport | TC-0003 exercises the socket layer over loopback | Compare Winsock control results and errors |
+| Evaluator calls and events | TC-0005 exercises TCP connection and data, UDP exchange and buffer behavior | Compare failure paths, byte arrays, name resolution and SendProgress |
+| Standalone COM | TC-0004 covers activation, registration and the default host property | Functional COM sockets and events |
+
+M1 records the installed reference, surface and current evidence.
+M2 compares runtime behavior on that reference. See the
+[completion plan](COMPLETION-PLAN.md).

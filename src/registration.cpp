@@ -14,6 +14,7 @@
 #include "registration_info.hpp"
 
 #include <iterator>
+#include <memory>
 
 namespace {
 
@@ -25,6 +26,57 @@ const wfc::registration::ComClass kClasses[] = {
      L"WFC.MSWinsockLib.Winsock", L"{248DD896-BB45-11CF-9ABC-0080C7E7B78D}",
      L"MSWinsock.Winsock.1"},
 };
+
+// Both dispatch IDs describe the same host. Keep a BSTR per COM object
+// so a caller using the default member observes writes through RemoteHost.
+class WinsockBehaviour final : public wfc::com::Behaviour {
+public:
+    ~WinsockBehaviour() override { SysFreeString(remote_host_); }
+
+    HRESULT put(const std::string& member, const Index&, const VARIANT& value,
+                long* error, std::vector<std::string>*) override {
+        if (member != "remotehost" && member != "_remotehost") {
+            return S_FALSE;
+        }
+        VARIANT converted{};
+        const HRESULT copied =
+            VariantCopyInd(&converted, const_cast<VARIANT*>(&value));
+        HRESULT hr = copied;
+        if (SUCCEEDED(copied)) {
+            hr = VariantChangeType(&converted, &converted, 0, VT_BSTR);
+        }
+        if (FAILED(hr)) {
+            VariantClear(&converted);
+            *error = hr == E_OUTOFMEMORY ? 7 : 13;
+            return E_FAIL;
+        }
+        SysFreeString(remote_host_);
+        remote_host_ = converted.bstrVal;
+        return S_OK;
+    }
+
+    HRESULT get(const std::string& member, const Index&, VARIANT* result,
+                long* error) override {
+        if (member != "remotehost" && member != "_remotehost") {
+            return S_FALSE;
+        }
+        BSTR copy = SysAllocStringLen(remote_host_, SysStringLen(remote_host_));
+        if (copy == nullptr) {
+            *error = 7;  // Out of memory.
+            return E_FAIL;
+        }
+        result->vt = VT_BSTR;
+        result->bstrVal = copy;
+        return S_OK;
+    }
+
+private:
+    BSTR remote_host_ = nullptr;
+};
+
+std::unique_ptr<wfc::com::Behaviour> make_behaviour(const char*) {
+    return std::make_unique<WinsockBehaviour>();
+}
 
 HMODULE this_module() {
     HMODULE module = nullptr;
@@ -56,7 +108,7 @@ HRESULT __stdcall DllGetClassObject(REFCLSID clsid, REFIID iid, void** object) {
     const auto tables = wfc::ui::mswinsck_classes();
     return wfc::com::get_class_object(clsid, iid, object, kClasses,
                                       std::size(kClasses), tables.data(),
-                                      tables.size());
+                                      tables.size(), make_behaviour);
 }
 
 }  // extern "C"

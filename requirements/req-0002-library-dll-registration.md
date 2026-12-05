@@ -30,6 +30,9 @@
   a property, accepts a method call, does not know a name that is not in the
   table, and refuses aggregation (`CLASS_E_NOAGGREGATION`). After the control
   and the factory are released, `DllCanUnloadNow` answers `S_OK`.
+- **Default property.** Standalone COM shall expose one RemoteHost String
+  via both `_RemoteHost` (dispatch ID 0) and `RemoteHost` (ID 10).
+  The property starts empty. Assigning either member changes both reads.
 
 ## Known limits
 
@@ -45,7 +48,9 @@ program that includes the library (WFC).
 
 `TC-0004` loads the DLL from a C program, creates a control through the class
 factory and runs the registration round trip in the registry of the current
-user, under WFC's own identifiers and the Microsoft ones.
+user, under WFC's own identifiers and the Microsoft ones. It also checks
+the empty RemoteHost default and reads each dispatch ID after writing the
+other.
 
 ## Relationships
 
