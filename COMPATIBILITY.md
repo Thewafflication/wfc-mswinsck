@@ -28,7 +28,14 @@ status is tracked in WFC until the behaviour moves into this library (see the
 
 The standalone COM object shares one String between `RemoteHost` and
 the default `_RemoteHost` member. TC-0004 verifies both directions through
-the captured dispatch IDs.
+the captured dispatch IDs. It also verifies the Long defaults and range
+errors for `Protocol`, `LocalPort`, and `RemotePort`. Protocol accepts
+0 and 1. Both port properties accept 0 through 65535. Invalid Protocol
+and LocalPort writes return 380. Invalid RemotePort writes return 40014.
+
+The [hosted TCP fixture](evidence/reference/6.00.8169-tcp-loopback.txt)
+records a local connection, text send, binary receive, close and a
+send-after-close error against the installed Microsoft reference.
 
 ## Known gaps
 

@@ -8,6 +8,62 @@ static const struct wfc_check_class kClasses[] = {
      L"MSWinsock.Winsock.1", L"{248DD896-BB45-11CF-9ABC-0080C7E7B78D}"},
 };
 
+static void check_network_properties(IDispatch* control, const wchar_t* path) {
+    static const struct {
+        DISPID id;
+        LONG maximum;
+        unsigned long range_error;
+    } settings[] = {
+        {1, 65535, 0x800a9c4eUL},
+        {2, 65535, 0x800a017cUL},
+        {3, 1, 0x800a017cUL},
+    };
+    DISPID named = DISPID_PROPERTYPUT;
+    VARIANT value;
+    DISPPARAMS put = {&value, &named, 1, 1};
+    DISPPARAMS none = {NULL, NULL, 0, 0};
+    size_t i;
+    VariantInit(&value);
+    for (i = 0; i < sizeof(settings) / sizeof(settings[0]); ++i) {
+        EXCEPINFO error = {0};
+        VARIANT result;
+        const DISPID id = settings[i].id;
+        VariantInit(&result);
+        if (control->lpVtbl->Invoke(control, id, &IID_NULL, 0,
+                                    DISPATCH_PROPERTYGET, &none, &result, NULL,
+                                    NULL) != S_OK ||
+            result.vt != VT_I4 || result.lVal != 0) {
+            wfc_check_fail("unexpected networking property default in", path);
+        }
+        VariantClear(&result);
+        value.vt = VT_I4;
+        value.lVal = settings[i].maximum;
+        if (control->lpVtbl->Invoke(control, id, &IID_NULL, 0,
+                                    DISPATCH_PROPERTYPUT, &put, NULL, NULL,
+                                    NULL) != S_OK) {
+            wfc_check_fail("valid networking setting was refused in", path);
+        }
+        value.lVal++;
+        if (control->lpVtbl->Invoke(control, id, &IID_NULL, 0,
+                                    DISPATCH_PROPERTYPUT, &put, NULL, &error,
+                                    NULL) != DISP_E_EXCEPTION ||
+            (unsigned long)error.scode != settings[i].range_error) {
+            wfc_check_fail("unexpected networking range error in", path);
+        }
+        SysFreeString(error.bstrDescription);
+        SysFreeString(error.bstrSource);
+        SysFreeString(error.bstrHelpFile);
+        if (control->lpVtbl->Invoke(control, id, &IID_NULL, 0,
+                                    DISPATCH_PROPERTYGET, &none, &result, NULL,
+                                    NULL) != S_OK ||
+            result.vt != VT_I4 || result.lVal != settings[i].maximum) {
+            wfc_check_fail("failed write changed a networking setting in",
+                           path);
+        }
+        VariantClear(&result);
+    }
+}
+
 static void check_host_alias(const wchar_t* path) {
     typedef HRESULT(__stdcall * get_class_object)(REFCLSID, REFIID, void**);
     static const DISPID ids[] = {DISPID_VALUE, 10};
@@ -36,8 +92,8 @@ static void check_host_alias(const wchar_t* path) {
     }
     VariantInit(&result);
     if (control->lpVtbl->Invoke(control, ids[0], &IID_NULL, 0,
-                                DISPATCH_PROPERTYGET, &none, &result,
-                                NULL, NULL) != S_OK ||
+                                DISPATCH_PROPERTYGET, &none, &result, NULL,
+                                NULL) != S_OK ||
         result.vt != VT_BSTR || SysStringLen(result.bstrVal) != 0) {
         wfc_check_fail("default RemoteHost was not an empty String", path);
     }
@@ -56,14 +112,15 @@ static void check_host_alias(const wchar_t* path) {
         }
         VariantClear(&arg);
         if (control->lpVtbl->Invoke(control, ids[1U - i], &IID_NULL, 0,
-                                    DISPATCH_PROPERTYGET, &none, &result,
-                                    NULL, NULL) != S_OK ||
+                                    DISPATCH_PROPERTYGET, &none, &result, NULL,
+                                    NULL) != S_OK ||
             result.vt != VT_BSTR || result.bstrVal == NULL ||
             wcscmp(result.bstrVal, hosts[i]) != 0) {
             wfc_check_fail("RemoteHost and its default alias differ in", path);
         }
         VariantClear(&result);
     }
+    check_network_properties(control, path);
     control->lpVtbl->Release(control);
     factory->lpVtbl->Release(factory);
     FreeLibrary(dll);

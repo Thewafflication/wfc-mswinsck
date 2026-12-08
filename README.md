@@ -8,8 +8,9 @@ MSWinsockLib 1.0 capture. Microsoft-ID registration uses
 `MSWinsock.Winsock.1`. The WFC evaluator uses a nonblocking socket layer
 with loopback tests. Byte-array transfers, asynchronous name resolution and
 some socket events remain open. Standalone COM shares one `RemoteHost`
-value between the named and default dispatch members. Functional sockets
-are available through the WFC evaluator.
+value between the named and default dispatch members and validates
+`Protocol`, `LocalPort`, and `RemotePort`. Functional sockets are
+available through the WFC evaluator.
 
 See the [completion plan](COMPLETION-PLAN.md) for milestones, increments,
 evidence and exit criteria; the [M1 evidence inventory](M1-EVIDENCE.md)

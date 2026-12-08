@@ -39,9 +39,10 @@ variance; the milestone status and remaining work are recorded.
 ### M2: Reference networking probes
 
 - [ ] **M2.1** Compare TCP and UDP operations, event ordering, state changes
-  and error paths.
+  and error paths. The first [TCP fixture][tcp-reference] captures defaults,
+  range errors, connect, transfer and close. UDP and events remain open.
 - [ ] **M2.2** Probe byte arrays, name resolution, send progress and socket
-  options.
+  options. The TCP fixture confirms binary GetData and the byte count.
 - [ ] **M2.3** Store fixtures and expected results with reference environment
   identity.
 
@@ -51,7 +52,7 @@ variance; the milestone status and remaining work are recorded.
 ### M3: Networking completion
 
 - [ ] **M3.1** Implement prioritized gaps and add error, ordering and loopback
-  regression cases.
+  regression cases. TC-0004 verifies standalone Protocol and port ranges.
 - [ ] **M3.2** Support byte-array transfer, asynchronous resolution and events
   within approved scope.
 - [ ] **M3.3** Implement functional socket and event behavior for standalone
@@ -93,6 +94,8 @@ variance; the milestone status and remaining work are recorded.
   and ARM64. Validate standalone and WFC integration when each is claimed.
 - Record approved exclusions, platform results, package verification and
   release readiness before declaring the agreed scope complete.
+
+[tcp-reference]: evidence/reference/6.00.8169-tcp-loopback.txt
 
 ## Dependencies and decisions
 

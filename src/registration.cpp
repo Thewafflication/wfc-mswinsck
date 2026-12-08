@@ -35,7 +35,9 @@ public:
 
     HRESULT put(const std::string& member, const Index&, const VARIANT& value,
                 long* error, std::vector<std::string>*) override {
-        if (member != "remotehost" && member != "_remotehost") {
+        long* const setting = number_property(member);
+        if (setting == nullptr && member != "remotehost" &&
+            member != "_remotehost") {
             return S_FALSE;
         }
         VARIANT converted{};
@@ -43,12 +45,23 @@ public:
             VariantCopyInd(&converted, const_cast<VARIANT*>(&value));
         HRESULT hr = copied;
         if (SUCCEEDED(copied)) {
-            hr = VariantChangeType(&converted, &converted, 0, VT_BSTR);
+            const VARTYPE target =
+                static_cast<VARTYPE>(setting == nullptr ? VT_BSTR : VT_I4);
+            hr = VariantChangeType(&converted, &converted, 0, target);
         }
         if (FAILED(hr)) {
             VariantClear(&converted);
             *error = hr == E_OUTOFMEMORY ? 7 : 13;
             return E_FAIL;
+        }
+        if (setting != nullptr) {
+            const long maximum = member == "protocol" ? 1 : 65535;
+            if (converted.lVal < 0 || converted.lVal > maximum) {
+                *error = member == "remoteport" ? 40014 : 380;
+                return E_FAIL;
+            }
+            *setting = converted.lVal;
+            return S_OK;
         }
         SysFreeString(remote_host_);
         remote_host_ = converted.bstrVal;
@@ -57,6 +70,11 @@ public:
 
     HRESULT get(const std::string& member, const Index&, VARIANT* result,
                 long* error) override {
+        if (const auto* const setting = number_property(member)) {
+            result->vt = VT_I4;
+            result->lVal = *setting;
+            return S_OK;
+        }
         if (member != "remotehost" && member != "_remotehost") {
             return S_FALSE;
         }
@@ -71,7 +89,23 @@ public:
     }
 
 private:
+    long* number_property(const std::string& name) {
+        if (name == "protocol") {
+            return &protocol_;
+        }
+        if (name == "remoteport") {
+            return &remote_port_;
+        }
+        if (name == "localport") {
+            return &local_port_;
+        }
+        return nullptr;
+    }
+
     BSTR remote_host_ = nullptr;
+    long protocol_ = 0;
+    long remote_port_ = 0;
+    long local_port_ = 0;
 };
 
 std::unique_ptr<wfc::com::Behaviour> make_behaviour(const char*) {
