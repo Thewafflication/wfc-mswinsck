@@ -38,13 +38,15 @@ seconds.}
   \item TCP: open a server socket, bind it to port 0 and listen; the port it
     got is positive. Open a client, connect to it and wait until the
     connection completes. Accept the connection, check that the peer address
-    is \texttt{127.0.0.1}, send \texttt{hello} from the client and receive it
+    is \texttt{127.0.0.1}, send a binary payload from the client and receive it
     on the accepted socket. Close the client and check that the accepted
     socket reads end of stream. Close the remaining sockets.
   \item UDP: open and bind two sockets; send \texttt{datagram} from one to the
     port of the other and receive it, with the sender address and port.
   \item Check that the host name is not empty and that the text of socket
     error 10061 is not empty.
+  \item Verify invalid bind, connect, and datagram ports fail with 10022
+    and polling an invalid socket fails with 10038.
 \end{enumerate}}
 \def\TCExpectedResult{The program exits with status 0 and prints
 \texttt{winsock io: tcp, udp and names are right}; no \texttt{FAIL} line is

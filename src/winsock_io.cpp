@@ -6,9 +6,11 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <mutex>
 #include <sstream>
 #endif
@@ -72,6 +74,10 @@ void trace(const char* what, const std::string& peer, int port,
 // An IPv4 address for `host` (a name or dotted address).
 [[nodiscard]] bool resolve(const std::string& host, const int port,
                            sockaddr_in& address, int& error) {
+    if (port < 0 || port > 65535) {
+        error = WSAEINVAL;
+        return false;
+    }
     ensure_started();
     std::memset(&address, 0, sizeof(address));
     address.sin_family = AF_INET;
@@ -201,14 +207,22 @@ Progress connect_status(const Handle handle, int& error) {
     FD_SET(native(handle), &failed);
     timeval none{0, 0};
     const int ready = select(0, nullptr, &writable, &failed, &none);
-    if (ready <= 0) {
+    if (ready == SOCKET_ERROR) {
+        error = WSAGetLastError();
+        return Progress::Failed;
+    }
+    error = 0;
+    if (ready == 0) {
         return Progress::Pending;
     }
     if (FD_ISSET(native(handle), &failed)) {
         int code = 0;
         int size = sizeof(code);
-        getsockopt(native(handle), SOL_SOCKET, SO_ERROR,
-                   reinterpret_cast<char*>(&code), &size);
+        if (getsockopt(native(handle), SOL_SOCKET, SO_ERROR,
+                       reinterpret_cast<char*>(&code), &size) == SOCKET_ERROR) {
+            error = WSAGetLastError();
+            return Progress::Failed;
+        }
         error = code != 0 ? code : WSAECONNREFUSED;
         return Progress::Failed;
     }
@@ -241,8 +255,11 @@ long receive(const Handle handle, std::string& data, int& error) {
 bool send(const Handle handle, const std::string& data, int& error) {
     std::size_t sent = 0;
     while (sent < data.size()) {
+        const auto length =
+            std::min(data.size() - sent,
+                     static_cast<std::size_t>(std::numeric_limits<int>::max()));
         const int count = ::send(native(handle), data.data() + sent,
-                                 static_cast<int>(data.size() - sent), 0);
+                                 static_cast<int>(length), 0);
         if (count == SOCKET_ERROR) {
             const int code = WSAGetLastError();
             if (would_block(code)) {
@@ -250,10 +267,18 @@ bool send(const Handle handle, const std::string& data, int& error) {
                 FD_ZERO(&writable);
                 FD_SET(native(handle), &writable);
                 timeval wait{1, 0};
-                select(0, nullptr, &writable, nullptr, &wait);
+                if (select(0, nullptr, &writable, nullptr, &wait) ==
+                    SOCKET_ERROR) {
+                    error = WSAGetLastError();
+                    return false;
+                }
                 continue;
             }
             error = code;
+            return false;
+        }
+        if (count == 0) {
+            error = WSAECONNRESET;
             return false;
         }
         sent += static_cast<std::size_t>(count);
@@ -284,6 +309,10 @@ long receive_from(const Handle handle, std::string& data, std::string& address,
 
 bool send_to(const Handle handle, const std::string& data,
              const std::string& host, const int port, int& error) {
+    if (port < 0 || port > 65535) {
+        error = WSAEINVAL;
+        return false;
+    }
     trace("send", host, port, data);
     const std::string peers = environment("WFC_LAN_PEERS");
     if (is_broadcast(host) && !peers.empty() &&

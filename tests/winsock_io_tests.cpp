@@ -70,13 +70,14 @@ void tcp_round_trip() {
                peer_address == "127.0.0.1",
            "the peer of the accepted socket");
 
-    expect(net::send(client, "hello", error), "send");
+    const std::string payload{"hello\x00\x80\xff", 8};
+    expect(net::send(client, payload, error), "send a binary TCP payload");
     std::string received;
     expect(wait_for([&] {
                return net::receive(accepted, received, error) > 0 &&
-                      received.size() >= 5U;
+                      received.size() >= payload.size();
            }) &&
-               received == "hello",
+               received == payload,
            "the server receives what was sent");
 
     net::close(client);
@@ -122,12 +123,37 @@ void names() {
     expect(!net::error_text(10061).empty(), "the text of a socket error");
 }
 
+void invalid_endpoints() {
+    int error = 0;
+    const auto client = net::open(false, error);
+    expect(client != net::kInvalid, "open the endpoint test socket");
+    if (client == net::kInvalid) {
+        return;
+    }
+    expect(!net::bind(client, "127.0.0.1", 65536, error) && error == 10022 &&
+               net::local_port(client) == 0,
+           "a port above 65535 does not wrap to an ephemeral port");
+    std::string address;
+    expect(net::connect(client, "127.0.0.1", -1, address, error) ==
+                   net::Progress::Failed &&
+               error == 10022 && address.empty(),
+           "connection to a negative port fails before resolution");
+    expect(!net::send_to(client, "data", "127.0.0.1", 65536, error) &&
+               error == 10022,
+           "a datagram rejects an out-of-range port");
+    net::close(client);
+    expect(net::connect_status(net::kInvalid, error) == net::Progress::Failed &&
+               error == 10038,
+           "polling an invalid socket fails instead of remaining pending");
+}
+
 }  // namespace
 
 int main() {
     tcp_round_trip();
     udp_round_trip();
     names();
+    invalid_endpoints();
     if (failures == 0) {
         std::puts("winsock io: tcp, udp and names are right");
     }

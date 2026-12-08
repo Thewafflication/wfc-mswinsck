@@ -1,6 +1,6 @@
 # wfc-mswinsck: compatibility with mswinsck.ocx
 
-Target: **MSWINSCK.OCX 6.1.98 (Visual Basic 6.0 SP6)**. Library version: **0.6.4**.
+Target: **MSWINSCK.OCX 6.1.98 (Visual Basic 6.0 SP6)**. Library version: **0.6.5**.
 
 Generated from the captured MSWinsockLib 1.0 type library in Microsoft
 MSWINSCK.OCX 6.00.8169. The socket layer is `src/winsock_io.cpp`.
@@ -36,6 +36,8 @@ and LocalPort writes return 380. Invalid RemotePort writes return 40014.
 The [hosted TCP fixture](evidence/reference/6.00.8169-tcp-loopback.txt)
 records a local connection, text send, binary receive, close and a
 send-after-close error against the installed Microsoft reference.
+TC-0003 separately checks that the native TCP layer preserves binary
+data and rejects invalid endpoint ports and closed socket handles.
 
 ## Known gaps
 
