@@ -24,7 +24,7 @@ status is tracked in WFC until the behaviour moves into this library (see the
 | --- | --- | --- |
 | ProgID and class id | `WFC.MSWinsockLib.<Class>`, a fixed UUID per class | `MSWinsock.Winsock.1`, the Microsoft class id |
 | Selected by | the default | `WFC_REGISTER_MICROSOFT_IDS=1` (the previous server is saved and restored on unregister) |
-| COM creation | `DllGetClassObject` returns a class factory for listed classes; objects expose table-driven `IDispatch` | n/a |
+| COM creation | `DllGetClassObject` returns a class factory for listed classes; objects are `IDispatch` controls with the endpoint rules, without sockets | n/a |
 
 The standalone COM object shares one String between `RemoteHost` and
 the default `_RemoteHost` member. TC-0004 verifies both directions through
@@ -41,7 +41,9 @@ data and rejects invalid endpoint ports and closed socket handles.
 
 ## Known gaps
 
-- Per-member behaviour is not measured yet.
+- The scalar properties are measured: WFC compares them with MSWINSCK.OCX
+  under Visual Basic 6 (`control-probe-4` in its `evidence/reference`) and no
+  difference is known. Event order and the timing of connections are not.
 - Microsoft identifiers were checked against the installed x86
   MSWINSCK.OCX 6.00.8169: its class ID is
   `{248DD896-BB45-11CF-9ABC-0080C7E7B78D}` and its registered ProgID is

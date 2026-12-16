@@ -78,7 +78,7 @@ The member table compiled to WebAssembly and listed by a page
 
 | Platform | Status |
 | --- | --- |
-| Windows x86, x64, ARM64 (MSVC) | CI workflow in place; first run pending |
+| Windows x86, x64, ARM64 (MSVC) | built and tested in CI, static and as a DLL |
 | Linux x86, x64, ARM through Winelib | x64 and x86 build and test in CI; arm64 builds only (Wine hangs there); `cmake/winelib.cmake` |
 | WebAssembly (Emscripten) | experimental CI job (member table) |
 | WFC's own C++ compiler and library | planned; neither exists yet |
@@ -107,7 +107,9 @@ DLL's version resource (`FileVersion`, `Comments`).
 
 `regsvr32 mswinsck.ocx` (`/u` to remove) writes `Software\WFC\Libraries\mswinsck`
 (version, target, path) and, for every control, a class under WFC's own ProgID and class id (`WFC.<Library>.<Class>`) with the DLL as in-process server. `WFC_REGISTER_SCOPE=user|machine` picks the registry
-(default: the machine, the user when that is not writable). With `WFC_REGISTER_MICROSOFT_IDS=1` the controls are also served under the Microsoft ProgIDs and class ids; what was registered there before is saved and restored by `regsvr32 /u`. `DllGetClassObject` returns a class factory whose objects are late-bound (IDispatch) controls built from the member table: a property keeps the value it is given and a method is accepted, with no WFC evaluator; the behaviour of the controls is still implemented by the evaluator of WFC.
+(default: the machine, the user when that is not writable). With `WFC_REGISTER_MICROSOFT_IDS=1` the controls are also served under the Microsoft ProgIDs and class ids; what was registered there before is saved and restored by `regsvr32 /u`. `DllGetClassObject` returns a class factory whose objects are late-bound (IDispatch)
+controls built from the member table, with the rules of `Protocol`, `LocalPort`, `RemotePort` and
+`RemoteHost`. They open no socket: the connections work in programs run or compiled by WFC.
 
 Each library is also a WPM package of its own (`wfc-mswinsck`), whose install script
 copies the DLL to `lib\wfcmswinsck\<version>\<arch>` of the WFC installation and

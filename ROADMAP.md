@@ -7,7 +7,7 @@ verify their version and status claims against current evidence.
 
 
 Library: **Winsock** (`mswinsck.ocx`), the WFC replacement for `mswinsck.ocx`.
-Current version **0.6.2**, targeting **MSWINSCK.OCX 6.1.98 (Visual Basic 6.0 SP6)**.
+Current version **0.6.5**, targeting **MSWINSCK.OCX 6.1.98 (Visual Basic 6.0 SP6)**.
 
 The version stays `0.<target major>.<target minor>` until the library matches
 the Microsoft one functionally; then it takes the Microsoft version. A checked
@@ -30,8 +30,7 @@ item is present, tested and passing in CI; an unchecked one is planned.
       the Microsoft ids on request).
 - [x] A C program tests the DLL (exports, version, registration round trip).
 - [x] Standalone build (tested locally on x64).
-- [ ] CI on Windows x86, x64 and ARM64 (the workflow is in place; its first
-      run is pending).
+- [x] CI on Windows x86, x64 and ARM64, static and as a DLL.
 - [x] WSP baseline as a submodule, WSP hardening flags in the build.
 - [ ] Screenshots and an example program in the README (done for the
       controls; see below).
@@ -41,8 +40,8 @@ item is present, tested and passing in CI; an unchecked one is planned.
 - [x] `DllGetClassObject` returns a class factory; its objects are
       late-bound (IDispatch) controls built from the member table,
       without the WFC evaluator (`include/wfc/ocx/class_factory.hpp`):
-      properties keep their value, methods are accepted; the behaviour
-      is still the evaluator's.
+      rules that moved into the library (below) apply to both; members
+      without one keep their value.
 - [x] The rules that need no window or socket moved into the library
       (`include/wfc/mswinsck/states.hpp`): which methods each State allows (Listen, Bind, Connect, Accept, SendData,
       Protocol) and the errors 40006 and 40020.
@@ -73,7 +72,7 @@ item is present, tested and passing in CI; an unchecked one is planned.
 
 ## Platform track
 
-- [ ] Windows x86, x64, ARM64 (MSVC) passing in CI.
+- [x] Windows x86, x64, ARM64 (MSVC) passing in CI.
 - [ ] Linux x86, x64 and ARM through Winelib (`cmake/winelib.cmake`): x64 and x86
       build and pass in CI; arm64 builds, but Wine 9 hangs when it runs the
       tests, so they are not run there yet.
