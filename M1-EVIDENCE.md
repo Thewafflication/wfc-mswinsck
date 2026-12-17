@@ -46,7 +46,7 @@ kinds and dispatch IDs in the current build.
 | --- | --- | --- |
 | State guards | TC-0002 checks 40006 and 40020, Listen from Closed/Open, and the Closed guard for Bind, Connect, Accept and Protocol | Compare rejection order and transitional states |
 | TCP and UDP transport | TC-0003 exercises the socket layer over loopback | Compare Winsock control results and errors |
-| Evaluator calls and events | TC-0005 exercises TCP connection and data, UDP exchange and buffer behavior | Compare failure paths, byte arrays, name resolution and SendProgress |
+| Evaluator calls and events | TC-0005 exercises TCP connection and data, UDP exchange and buffer behavior | Compared by `control-probe-7` of WFC (2026-12-16); socket options remain |
 | Standalone COM | TC-0004 covers activation, registration and the default host property | Functional COM sockets and events |
 
 M1 records the installed reference, surface and current evidence.

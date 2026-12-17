@@ -43,7 +43,10 @@ data and rejects invalid endpoint ports and closed socket handles.
 
 - The scalar properties are measured: WFC compares them with MSWINSCK.OCX
   under Visual Basic 6 (`control-probe-4` in its `evidence/reference`) and no
-  difference is known. Event order and the timing of connections are not.
+  difference is known. The data, events and errors over the loopback address
+  are measured as well (`control-probe-7`); the few differences are listed in
+  [REQ-0001](requirements/req-0001-winsock-control.md). The speed of
+  connections is not measured.
 - Microsoft identifiers were checked against the installed x86
   MSWINSCK.OCX 6.00.8169: its class ID is
   `{248DD896-BB45-11CF-9ABC-0080C7E7B78D}` and its registered ProgID is

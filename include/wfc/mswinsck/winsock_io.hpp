@@ -5,6 +5,7 @@
 // to the WFC runtime.
 
 #include <cstdint>
+#include <memory>
 #include <string>
 
 namespace wfc::net {
@@ -26,6 +27,21 @@ void close(Handle handle);
 [[nodiscard]] Handle accept(Handle handle, int& error);
 
 enum class Progress { Pending, Done, Failed };
+
+// The search for the address of a name, done by the system while the program
+// goes on. Its end gives up the search.
+class Lookup {
+public:
+    virtual ~Lookup() = default;
+    // `address` receives the IPv4 address when the search is done.
+    [[nodiscard]] virtual Progress status(std::string& address, int& error) = 0;
+};
+// Whether `host` needs a search: it is not empty and not a dotted address.
+[[nodiscard]] bool is_name(const std::string& host);
+// Null when the search cannot start.
+[[nodiscard]] std::unique_ptr<Lookup> look_up(const std::string& host,
+                                              int& error);
+
 // Starts a connection to `host`:`port`. `address` receives the resolved
 // IPv4 address.
 [[nodiscard]] Progress connect(Handle handle, const std::string& host, int port,

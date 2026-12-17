@@ -11,8 +11,8 @@
 \def\TCTitle{Winsock state rules}
 \def\TCPurpose{Verify the rules that say which socket states allow
 \texttt{Listen}, \texttt{Bind}, \texttt{Connect}, \texttt{Accept},
-\texttt{SendData} and a change of \texttt{Protocol}, and the errors raised
-otherwise.}
+\texttt{SendData}, \texttt{GetData} and a change of \texttt{Protocol}, the
+types that travel, and the errors raised otherwise.}
 \def\TCPriority{\TCPriorityHigh}
 
 \def\TCRequirementRef{REQ-0001}
@@ -21,6 +21,7 @@ otherwise.}
 \texttt{tests/states\_test.cpp}.}
 \def\TCTestTechnique{State-transition testing of the guard functions
 (\texttt{check\_listen}, \texttt{check\_closed}, \texttt{check\_send},
+\texttt{check\_receive}, \texttt{type\_travels}, \texttt{type\_width},
 \texttt{keeps\_host\_awake}) with representative states.}
 
 \def\TCPreconditions{The library is built and the test program
@@ -38,14 +39,17 @@ error; the protocol flag (TCP or UDP).}
     \texttt{TC-0002-states}, in WFC \texttt{wfc-mswinsck-TC-0002-states}).
   \item Check the error numbers (40020 for an invalid operation, 40006 for a
     wrong state, 0 for none) and the texts of the two errors.
-  \item Check \texttt{Listen} from closed and open (allowed) and from
-    listening and connected (error 40020); \texttt{Listen} on UDP is a wrong
+  \item Check \texttt{Listen} from closed, open and listening (allowed) and
+    from connected (error 40020); \texttt{Listen} on UDP is a wrong
     state, and the state is checked first.
   \item Check that \texttt{Bind}, \texttt{Connect}, \texttt{Accept} and a
     change of \texttt{Protocol} need the closed state (error 40020 from open
     or connecting).
   \item Check that \texttt{SendData} on TCP needs a connection (error 40006
     when closed) and on UDP does not.
+  \item Check that \texttt{GetData} needs a connection on TCP and an open
+    socket on UDP, which types travel (the others are error 40018) and how
+    many bytes each takes.
   \item Check that an open, connecting or listening socket keeps the host
     awake and a closed or failed one does not.
 \end{enumerate}}

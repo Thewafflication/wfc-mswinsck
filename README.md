@@ -6,8 +6,10 @@
 Version 0.6.5. The API table uses the dispatch IDs from the Microsoft
 MSWinsockLib 1.0 capture. Microsoft-ID registration uses
 `MSWinsock.Winsock.1`. The WFC evaluator uses a nonblocking socket layer
-with loopback tests. Byte-array transfers, asynchronous name resolution and
-some socket events remain open. Standalone COM shares one `RemoteHost`
+with loopback tests and follows Visual Basic 6 in what `SendData`
+and `GetData` do with each type (arrays of bytes included), in the order of
+the events (`SendProgress` included), in the errors, and in the search for
+the address of a name, which does not stop the program. Standalone COM shares one `RemoteHost`
 value between the named and default dispatch members and validates
 `Protocol`, `LocalPort`, and `RemotePort`. Functional sockets are
 available through the WFC evaluator.

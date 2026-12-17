@@ -34,9 +34,9 @@ int main() {
 
     expect(check_listen(S::closed, false) == Result::ok &&
                check_listen(S::open, false) == Result::ok &&
-               check_listen(S::listening, false) == Result::invalid_operation &&
+               check_listen(S::listening, false) == Result::ok &&
                check_listen(S::connected, false) == Result::invalid_operation,
-           "Listen from Closed or Open");
+           "Listen from Closed, Open or Listening");
     expect(check_listen(S::closed, true) == Result::invalid_state &&
                check_listen(S::connected, true) == Result::invalid_operation,
            "Listen is for TCP; the state is checked first");
@@ -51,6 +51,25 @@ int main() {
                check_send(S::closed, true) == Result::ok &&
                check_send(S::open, true) == Result::ok,
            "SendData needs a connection, a datagram does not");
+
+    expect(check_receive(S::connected, false) == Result::ok &&
+               check_receive(S::closing, false) == Result::invalid_state &&
+               check_receive(S::closed, false) == Result::invalid_state &&
+               check_receive(S::open, true) == Result::ok &&
+               check_receive(S::closed, true) == Result::invalid_state,
+           "GetData needs a connection or an open datagram socket");
+    expect(type_travels(2) && type_travels(8) && type_travels(10) &&
+               type_travels(11) && type_travels(17) &&
+               type_travels(kByteArray) && !type_travels(0) &&
+               !type_travels(1) && !type_travels(9) && !type_travels(12) &&
+               !type_travels(14) && !type_travels(8194) &&
+               error_number(Result::unsupported_type) == 40018,
+           "the types that travel");
+    expect(type_width(2) == 2 && type_width(3) == 4 && type_width(5) == 8 &&
+               type_width(6) == 8 && type_width(11) == 2 &&
+               type_width(17) == 1 && type_width(8) == 0 &&
+               type_width(kByteArray) == 0,
+           "the width of each type");
 
     expect(!keeps_host_awake(S::closed) && !keeps_host_awake(S::error) &&
                keeps_host_awake(S::open) && keeps_host_awake(S::connecting) &&

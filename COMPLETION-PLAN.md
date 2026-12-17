@@ -6,9 +6,9 @@
 
 ## Baseline and scope
 
-The WFC evaluator uses a nonblocking socket layer with loopback tests. Per-
-member reference parity is unmeasured; documented gaps include byte arrays,
-asynchronous name resolution and event behavior. COM-created objects do not
+The WFC evaluator uses a nonblocking socket layer with loopback tests and
+follows the measured data, events and errors of the original. Socket options
+and the speed of connections are unmeasured. COM-created objects do not
 yet provide functional socket behavior.
 
 This plan defines proposed work, not a claim that compatibility has been
@@ -38,12 +38,13 @@ variance; the milestone status and remaining work are recorded.
 
 ### M2: Reference networking probes
 
-- [ ] **M2.1** Compare TCP and UDP operations, event ordering, state changes
+- [x] **M2.1** Compare TCP and UDP operations, event ordering, state changes
   and error paths. The first [TCP fixture][tcp-reference] captures defaults,
-  range errors, connect, transfer and close. UDP and events remain open.
+  range errors, connect, transfer and close; `control-probe-7` of WFC
+  captures data types, events, errors and UDP.
 - [ ] **M2.2** Probe byte arrays, name resolution, send progress and socket
-  options. The TCP fixture confirms binary GetData and the byte count.
-- [ ] **M2.3** Store fixtures and expected results with reference environment
+  options. Only the socket options remain.
+- [x] **M2.3** Store fixtures and expected results with reference environment
   identity.
 
 **Exit:** All increments have linked evidence or an explicitly approved
@@ -53,7 +54,7 @@ variance; the milestone status and remaining work are recorded.
 
 - [ ] **M3.1** Implement prioritized gaps and add error, ordering and loopback
   regression cases. TC-0004 verifies standalone Protocol and port ranges.
-- [ ] **M3.2** Support byte-array transfer, asynchronous resolution and events
+- [x] **M3.2** Support byte-array transfer, asynchronous resolution and events
   within approved scope.
 - [ ] **M3.3** Implement functional socket and event behavior for standalone
   COM clients.

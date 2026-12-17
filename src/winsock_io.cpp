@@ -105,7 +105,87 @@ void trace(const char* what, const std::string& peer, int port,
     return text;
 }
 
+class SystemLookup final : public Lookup {
+public:
+    SystemLookup() = default;
+    SystemLookup(const SystemLookup&) = delete;
+    SystemLookup& operator=(const SystemLookup&) = delete;
+    ~SystemLookup() override {
+        if (running_) {
+            // The system writes to this object until the event is set.
+            GetAddrInfoExCancel(&cancel_);
+            WaitForSingleObject(overlapped_.hEvent, INFINITE);
+        }
+        if (found_ != nullptr) {
+            FreeAddrInfoExW(found_);
+        }
+        if (overlapped_.hEvent != nullptr) {
+            CloseHandle(overlapped_.hEvent);
+        }
+    }
+
+    [[nodiscard]] bool start(const std::string& host, int& error) {
+        ensure_started();
+        const int length = MultiByteToWideChar(
+            CP_ACP, 0, host.c_str(), static_cast<int>(host.size()), nullptr, 0);
+        name_.resize(static_cast<std::size_t>(std::max(length, 0)));
+        MultiByteToWideChar(CP_ACP, 0, host.c_str(),
+                            static_cast<int>(host.size()), name_.data(),
+                            length);
+        overlapped_.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (overlapped_.hEvent == nullptr) {
+            error = WSAENOBUFS;
+            return false;
+        }
+        ADDRINFOEXW hints{};
+        hints.ai_family = AF_INET;
+        result_ =
+            GetAddrInfoExW(name_.c_str(), nullptr, NS_ALL, nullptr, &hints,
+                           &found_, nullptr, &overlapped_, nullptr, &cancel_);
+        running_ = result_ == WSA_IO_PENDING;
+        return true;  // a failure is told by status()
+    }
+
+    [[nodiscard]] Progress status(std::string& address, int& error) override {
+        if (running_) {
+            if (WaitForSingleObject(overlapped_.hEvent, 0) != WAIT_OBJECT_0) {
+                return Progress::Pending;
+            }
+            running_ = false;
+            result_ = GetAddrInfoExOverlappedResult(&overlapped_);
+        }
+        if (result_ != 0 || found_ == nullptr) {
+            error = result_ != 0 ? result_ : WSAHOST_NOT_FOUND;
+            return Progress::Failed;
+        }
+        address =
+            dotted(reinterpret_cast<sockaddr_in*>(found_->ai_addr)->sin_addr);
+        return Progress::Done;
+    }
+
+private:
+    std::wstring name_;
+    OVERLAPPED overlapped_{};
+    HANDLE cancel_{};
+    ADDRINFOEXW* found_{};
+    int result_{};
+    bool running_{};
+};
+
 }  // namespace
+
+bool is_name(const std::string& host) {
+    in_addr address{};
+    return !host.empty() && InetPtonA(AF_INET, host.c_str(), &address) != 1;
+}
+
+std::unique_ptr<Lookup> look_up(const std::string& host, int& error) {
+    auto lookup = std::make_unique<SystemLookup>();
+    if (!lookup->start(host, error)) {
+        return nullptr;
+    }
+    return lookup;
+}
 
 Handle open(const bool udp, int& error) {
     ensure_started();
@@ -405,6 +485,13 @@ std::string error_text(const int error) {
             return "Authoritative answer: Host not found";
         case WSAENETUNREACH:
             return "Network is unreachable";
+        case WSAEFAULT:
+            return "Invalid argument";
+        case WSAENOTSOCK:
+            return "The descriptor is not a socket";
+        case WSAEMSGSIZE:
+            return "The datagram is too large to fit into the buffer and is "
+                   "truncated";
         default:
             break;
     }
@@ -423,6 +510,13 @@ std::string error_text(const int error) {
 
 #else
 
+bool is_name(const std::string&) {
+    return false;
+}
+std::unique_ptr<Lookup> look_up(const std::string&, int& error) {
+    error = 10047;
+    return nullptr;
+}
 Handle open(bool, int& error) {
     error = 10047;
     return kInvalid;

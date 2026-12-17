@@ -147,12 +147,33 @@ void invalid_endpoints() {
            "polling an invalid socket fails instead of remaining pending");
 }
 
+void lookups() {
+    expect(net::is_name("localhost") && net::is_name("a.example") &&
+               !net::is_name("127.0.0.1") && !net::is_name(""),
+           "a dotted address needs no search");
+    int error = 0;
+    std::string address;
+    auto lookup = net::look_up("localhost", error);
+    auto progress = net::Progress::Failed;
+    expect(lookup != nullptr && wait_for([&] {
+               progress = lookup->status(address, error);
+               return progress != net::Progress::Pending;
+           }) &&
+               progress == net::Progress::Done && address == "127.0.0.1",
+           "the address of localhost is found");
+    // The end of a search that still runs gives it up.
+    lookup = net::look_up("no-such-host.invalid", error);
+    expect(lookup != nullptr, "a search for an unknown name starts");
+    lookup.reset();
+}
+
 }  // namespace
 
 int main() {
     tcp_round_trip();
     udp_round_trip();
     names();
+    lookups();
     invalid_endpoints();
     if (failures == 0) {
         std::puts("winsock io: tcp, udp and names are right");

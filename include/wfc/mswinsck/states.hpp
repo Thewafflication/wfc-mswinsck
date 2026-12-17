@@ -15,6 +15,7 @@ enum class SocketState : int {
     open = 1,
     listening = 2,
     connection_pending = 3,
+    resolving = 4,
     connecting = 6,
     connected = 7,
     closing = 8,
@@ -26,6 +27,7 @@ enum class Result {
     ok,
     invalid_operation,  // 40020: not allowed in the current state
     invalid_state,      // 40006: wrong protocol or state for the transaction
+    unsupported_type,   // 40018: a type that does not travel
 };
 
 [[nodiscard]] constexpr long error_number(const Result result) {
@@ -36,6 +38,8 @@ enum class Result {
             return 40020;
         case Result::invalid_state:
             return 40006;
+        case Result::unsupported_type:
+            return 40018;
     }
     return 0;
 }
@@ -49,20 +53,24 @@ enum class Result {
         case Result::invalid_state:
             return "Wrong protocol or connection state for the requested "
                    "transaction or request";
+        case Result::unsupported_type:
+            return "Unsupported variant types";
     }
     return "";
 }
 
-// Listen: from Closed or Open, and only for TCP.
+// Listen: from Closed, Open or (again) Listening, and only for TCP.
 [[nodiscard]] constexpr Result check_listen(const SocketState state,
                                             const bool udp) {
-    if (state != SocketState::closed && state != SocketState::open) {
+    if (state != SocketState::closed && state != SocketState::open &&
+        (udp || state != SocketState::listening)) {
         return Result::invalid_operation;
     }
     return udp ? Result::invalid_state : Result::ok;
 }
 
-// Bind, Connect and Accept need a closed control; so does changing Protocol.
+// Bind, Connect and Accept need a closed control; so does changing Protocol,
+// LocalPort and, on a stream, RemoteHost and RemotePort.
 [[nodiscard]] constexpr Result check_closed(const SocketState state) {
     return state == SocketState::closed ? Result::ok
                                         : Result::invalid_operation;
@@ -73,6 +81,45 @@ enum class Result {
                                           const bool udp) {
     return udp || state == SocketState::connected ? Result::ok
                                                   : Result::invalid_state;
+}
+
+// GetData and PeekData: a stream only while it is connected (what came before
+// the peer closed cannot be read any more), a datagram socket while open.
+[[nodiscard]] constexpr Result check_receive(const SocketState state,
+                                             const bool udp) {
+    return state == (udp ? SocketState::open : SocketState::connected)
+               ? Result::ok
+               : Result::invalid_state;
+}
+
+// The types of SendData and GetData, as VarType numbers.
+inline constexpr long kByteArray = 8209;
+
+[[nodiscard]] constexpr bool type_travels(const long type) {
+    return (type >= 2 && type <= 8) || type == 10 || type == 11 || type == 17 ||
+           type == kByteArray;
+}
+
+// The bytes a value of `type` takes; 0 for a text or an array of bytes,
+// which take what there is.
+[[nodiscard]] constexpr long type_width(const long type) {
+    switch (type) {
+        case 2:
+        case 11:
+            return 2;
+        case 3:
+        case 4:
+        case 10:
+            return 4;
+        case 5:
+        case 6:
+        case 7:
+            return 8;
+        case 17:
+            return 1;
+        default:
+            return 0;
+    }
 }
 
 // A socket that is not closed or in error keeps the host awake to poll it.

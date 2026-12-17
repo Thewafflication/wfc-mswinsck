@@ -44,7 +44,11 @@ item is present, tested and passing in CI; an unchecked one is planned.
       without one keep their value.
 - [x] The rules that need no window or socket moved into the library
       (`include/wfc/mswinsck/states.hpp`): which methods each State allows (Listen, Bind, Connect, Accept, SendData,
-      Protocol) and the errors 40006 and 40020.
+      Protocol, GetData), the types that travel, and the errors 40006, 40018
+      and 40020.
+- [x] Arrays of bytes and the other types in `SendData` and `GetData`,
+      `SendProgress`, the search for an address without stopping the program,
+      and the order of the events, as measured with Visual Basic 6.
 - [ ] The rest of the behaviour moves out of the evaluator
       (`include/wfc/mswinsck/mswinsck.inc`): the sockets, the events and
       the data (GetData, PeekData) and the COM objects' methods.

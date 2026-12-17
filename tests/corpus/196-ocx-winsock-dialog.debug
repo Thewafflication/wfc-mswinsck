@@ -5,10 +5,10 @@ connecting 6
 connect twice 40020 
 localipTrueTrue
 udp 1 
-client connected 7 
-sent
 request
 accepted 7 
+client connected 7 
+sent
 server got hello 5 
 client got reply 11  6 
 rest :hello
