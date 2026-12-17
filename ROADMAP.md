@@ -7,7 +7,7 @@ verify their version and status claims against current evidence.
 
 
 Library: **Winsock** (`mswinsck.ocx`), the WFC replacement for `mswinsck.ocx`.
-Current version **0.6.5**, targeting **MSWINSCK.OCX 6.1.98 (Visual Basic 6.0 SP6)**.
+Current version **0.6.6**, targeting **MSWINSCK.OCX 6.1.98 (Visual Basic 6.0 SP6)**.
 
 The version stays `0.<target major>.<target minor>` until the library matches
 the Microsoft one functionally; then it takes the Microsoft version. A checked

@@ -3,7 +3,7 @@
 
 ## Current compatibility status
 
-Version 0.6.5. The API table uses the dispatch IDs from the Microsoft
+Version 0.6.6. The API table uses the dispatch IDs from the Microsoft
 MSWinsockLib 1.0 capture. Microsoft-ID registration uses
 `MSWinsock.Winsock.1`. The WFC evaluator uses a nonblocking socket layer
 with loopback tests and follows Visual Basic 6 in what `SendData`
