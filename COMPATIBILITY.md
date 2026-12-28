@@ -9,14 +9,13 @@ MSWINSCK.OCX 6.00.8169. The socket layer is `src/winsock_io.cpp`.
 
 | Class | Members | Events | Table | Behaviour |
 | --- | ---: | ---: | --- | --- |
-| Winsock | 25 | 7 | listed | in the WFC evaluator |
+| Winsock | 25 | 7 | listed | in the library (`src/engine.cpp`) |
 
 1 class(es), 25 members and 7 events are in
 the table. *Table* means the member exists with the Microsoft name, kind, type
-and dispatch id. *Behaviour* is implemented by the WFC evaluator and covered by
-its corpus and GUI tests (WFC test names `TC-MP0006-*`, `TC-MP0002-corpus-*`; the corpus program of this library is `TC-0005`); per-member behaviour
-status is tracked in WFC until the behaviour moves into this library (see the
-[roadmap](ROADMAP.md), 0.7).
+and dispatch id. *Behaviour* is one engine that WFC programs and COM clients share, covered by
+`TC-0006` (the engine), `TC-0004` (COM clients), the corpus program `TC-0005`
+and the comparisons with Visual Basic 6 that WFC runs.
 
 ## Registration
 
@@ -24,7 +23,7 @@ status is tracked in WFC until the behaviour moves into this library (see the
 | --- | --- | --- |
 | ProgID and class id | `WFC.MSWinsockLib.<Class>`, a fixed UUID per class | `MSWinsock.Winsock.1`, the Microsoft class id |
 | Selected by | the default | `WFC_REGISTER_MICROSOFT_IDS=1` (the previous server is saved and restored on unregister) |
-| COM creation | `DllGetClassObject` returns a class factory for listed classes; objects are `IDispatch` controls with the endpoint rules, without sockets | n/a |
+| COM creation | `DllGetClassObject` returns a class factory for listed classes; objects are `IDispatch` controls with sockets and events | n/a |
 
 The standalone COM object shares one String between `RemoteHost` and
 the default `_RemoteHost` member. TC-0004 verifies both directions through
@@ -44,22 +43,31 @@ data and rejects invalid endpoint ports and closed socket handles.
 - The scalar properties are measured: WFC compares them with MSWINSCK.OCX
   under Visual Basic 6 (`control-probe-4` in its `evidence/reference`) and no
   difference is known. The data, events and errors over the loopback address
-  are measured as well (`control-probe-7`); the few differences are listed in
+  are measured as well (`control-probe-7`), and so are the socket options, the
+  handle, ports, `Bind`, names and wrong arguments (`control-probe-11`, 186 of
+  its 189 answers are the same). The few differences are listed in
   [REQ-0001](requirements/req-0001-winsock-control.md). The speed of
   connections is not measured.
+- After a datagram to a port where nobody listens, the original raises
+  `DataArrival` with one byte that `GetData` refuses (10054). WFC raises
+  nothing.
 - Microsoft identifiers were checked against the installed x86
   MSWINSCK.OCX 6.00.8169: its class ID is
   `{248DD896-BB45-11CF-9ABC-0080C7E7B78D}` and its registered ProgID is
   `MSWinsock.Winsock.1`. The target label 6.1.98 still needs reconciliation
   with that reference version.
-- COM-created objects expose the member table, but do not provide the full
-  control behavior of the WFC evaluator; see `src/registration.cpp` and
-  `tests/dll_check.h`.
+- COM-created objects have the numbers of the errors, but the description is
+  the general `Control error`. `AboutBox` does nothing. They have no window,
+  no type information and no design-time side, so a form designer or a
+  program compiled against the Microsoft type library cannot host them yet.
 
 ## How it is checked
 
 - A C program (`tests/mswinsck_dll_test.c`, `TC-0004`) loads the DLL, checks its COM entry
-  points and version resource, and registers and unregisters it.
+  points and version resource, registers and unregisters it, and lets three
+  controls connect, send, read and end over the loopback address.
+- `tests/engine_test.cpp` (`TC-0006`) checks states, errors, ports and the
+  order of the events over the loopback address.
 - A table test (`tests/mswinsck_tables_test.cpp`, `TC-0001`) checks the classes and the
   member kinds.
 - WFC compares the table with the type-library evidence

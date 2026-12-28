@@ -40,8 +40,8 @@ error; the protocol flag (TCP or UDP).}
   \item Check the error numbers (40020 for an invalid operation, 40006 for a
     wrong state, 0 for none) and the texts of the two errors.
   \item Check \texttt{Listen} from closed, open and listening (allowed) and
-    from connected (error 40020); \texttt{Listen} on UDP is a wrong
-    state, and the state is checked first.
+    from connected (error 10037); \texttt{Listen} on UDP is error 40026
+    in every state.
   \item Check that \texttt{Bind}, \texttt{Connect}, \texttt{Accept} and a
     change of \texttt{Protocol} need the closed state (error 40020 from open
     or connecting).

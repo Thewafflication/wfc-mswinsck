@@ -1,7 +1,8 @@
 # wfc-mswinsck: Winsock (mswinsck.ocx, library MSWinsockLib).
 #
 # The member table is written by hand from the documented members;
-# src/winsock_io.cpp is the socket layer. The table is built static by
+# src/winsock_io.cpp is the socket layer and
+# src/engine.cpp the behaviour of the control. The table is built static by
 # default; WFC_MSWINSCK_SHARED builds it as mswinsck.ocx so a program can
 # load it at run time instead. The version is the one in VERSION and is
 # stamped into the DLL's version resource.
@@ -134,8 +135,9 @@ target_include_directories(
 )
 target_compile_features(wfc_mswinsck PRIVATE cxx_std_20)
 
-# The socket layer is not part of the DLL: it stays in the program.
-add_library(wfc_mswinsck_io STATIC src/winsock_io.cpp)
+# The sockets and the behaviour of the control: in the program that hosts the
+# evaluator, and in the DLL for its COM objects.
+add_library(wfc_mswinsck_io STATIC src/winsock_io.cpp src/engine.cpp)
 if(WFC_WINELIB)
   # Wine's socket headers do not mix with the C library's; no sockets yet.
   target_compile_definitions(wfc_mswinsck_io PUBLIC WFC_WINELIB)
@@ -154,6 +156,9 @@ endif()
 if(COMMAND wsp_enable_hardening)
   wsp_enable_hardening(wfc_mswinsck_io)
 endif()
+if(WFC_MSWINSCK_SHARED AND WIN32)
+  target_link_libraries(wfc_mswinsck PRIVATE wfc_mswinsck_io user32)
+endif()
 target_link_libraries(wfc_mswinsck INTERFACE wfc_mswinsck_io)
 if(COMMAND wfc_enable_strict_warnings)
   wfc_enable_strict_warnings(wfc_mswinsck)
@@ -166,6 +171,8 @@ endif()
 # The table (any build) and, in the shared build, the DLL itself: a C program
 # loads mswinsck.ocx, checks its COM entry points and version resource, and
 # registers and unregisters it in the registry of the current user.
+# Tests that open sockets use the loopback address only (WFC_LAN_ADDRESS): a
+# listener on every address makes Windows ask about its firewall.
 if(BUILD_TESTING AND WFC_BUILD_TESTS)
   add_executable(mswinsck_tables_test tests/mswinsck_tables_test.cpp)
   target_link_libraries(mswinsck_tables_test PRIVATE wfc_mswinsck)
@@ -235,12 +242,33 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
       ${WFC_MSWINSCK_TEST_PREFIX}TC-0003-io
       PROPERTIES LABELS "integration;mswinsck" TIMEOUT 60
     )
+
+    add_executable(mswinsck_engine_test tests/engine_test.cpp)
+    target_link_libraries(mswinsck_engine_test PRIVATE wfc_mswinsck_io)
+    target_compile_features(mswinsck_engine_test PRIVATE cxx_std_20)
+    if(COMMAND wfc_enable_strict_warnings)
+      wfc_enable_strict_warnings(mswinsck_engine_test)
+    endif()
+    if(COMMAND wsp_enable_hardening)
+      wsp_enable_hardening(mswinsck_engine_test)
+    endif()
+    add_test(
+      NAME ${WFC_MSWINSCK_TEST_PREFIX}TC-0006-engine
+      COMMAND mswinsck_engine_test
+    )
+    set_tests_properties(
+      ${WFC_MSWINSCK_TEST_PREFIX}TC-0006-engine
+      PROPERTIES
+        ENVIRONMENT "WFC_LAN_ADDRESS=127.0.0.1"
+        LABELS "integration;mswinsck"
+        TIMEOUT 60
+    )
   endif()
 
   if(WIN32 AND WFC_MSWINSCK_SHARED)
     enable_language(C)
     add_executable(mswinsck_dll_test tests/mswinsck_dll_test.c)
-    target_link_libraries(mswinsck_dll_test PRIVATE version advapi32)
+    target_link_libraries(mswinsck_dll_test PRIVATE version advapi32 ws2_32)
     add_dependencies(mswinsck_dll_test wfc_mswinsck)
     if(MSVC)
       target_compile_options(mswinsck_dll_test PRIVATE /W4 /WX)
@@ -259,6 +287,7 @@ if(BUILD_TESTING AND WFC_BUILD_TESTS)
     set_tests_properties(
       ${WFC_MSWINSCK_TEST_PREFIX}TC-0004-dll
       PROPERTIES
+        ENVIRONMENT "WFC_LAN_ADDRESS=127.0.0.1"
         LABELS "integration;mswinsck"
         RESOURCE_LOCK registry
         SKIP_RETURN_CODE 77
@@ -293,6 +322,7 @@ if(
   set_tests_properties(
     ${WFC_MSWINSCK_TEST_PREFIX}TC-0005-winsock-corpus
     PROPERTIES
+      ENVIRONMENT "WFC_LAN_ADDRESS=127.0.0.1"
       LABELS "integration;mswinsck;corpus"
       TIMEOUT 120
       SKIP_REGULAR_EXPRESSION "SKIPPED:"

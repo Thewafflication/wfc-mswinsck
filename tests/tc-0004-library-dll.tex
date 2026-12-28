@@ -10,14 +10,14 @@
 \def\TCID{TC-0004}
 \def\TCTitle{Library DLL, version resource and registration}
 \def\TCPurpose{Verify that \texttt{mswinsck.ocx} exports the COM entry
-points, carries the version and target it was built from, makes a control
-through its class factory, and registers and unregisters itself under WFC's
+points, carries the version and target it was built from, makes controls
+with sockets and events through its class factory, and registers and unregisters itself under WFC's
 own and the Microsoft identifiers.}
 \def\TCPriority{\TCPriorityHigh}
 
-\def\TCRequirementRef{REQ-0002}
+\def\TCRequirementRef{REQ-0001, REQ-0002}
 \def\TCDesignRef{Not applicable.}
-\def\TCFeatureRef{\texttt{src/registration.cpp};
+\def\TCFeatureRef{\texttt{src/registration.cpp}; \texttt{src/com\_winsock.hpp};
 \texttt{src/wfcmswinsck.def}; \texttt{version.rc.in};
 \texttt{tests/mswinsck\_dll\_test.c}; \texttt{tests/dll\_check.h}.}
 \def\TCTestTechnique{Black-box testing of the DLL from a C program that uses
@@ -30,7 +30,9 @@ current user does not already hold \texttt{Software\textbackslash WFC%
 \def\TCEnvironment{Windows; registered only for the shared build. The test
 holds the CTest resource lock \texttt{registry} so that two registration
 tests do not run together. The program writes only under the current user
-(\texttt{WFC\_REGISTER\_SCOPE=user}).}
+(\texttt{WFC\_REGISTER\_SCOPE=user}) and sets
+\texttt{WFC\_LAN\_ADDRESS} to \texttt{127.0.0.1}, so that no socket leaves the
+loopback address and Windows does not ask about its firewall.}
 \def\TCAssumptions{The registry of the current user is writable.}
 
 \def\TCInputData{The path of the DLL, the contents of \texttt{VERSION} and of
@@ -61,6 +63,12 @@ id.}
     \texttt{S\_OK} after the release.
   \item Read dispatch ID 0 and check for an empty String. Set the host
     through ID 0 and read ID 10. Then set ID 10 and read ID 0.
+  \item Make three controls with a sink each. One listens on the loopback
+    address, one accepts in \texttt{ConnectionRequest}, one connects and
+    sends five characters; read four as a String and the rest as bytes.
+    Close the client, read once more (error 40006), and connect to the port
+    where nobody listens any more (\texttt{Error} 10061). Release a control
+    that still listens. Check the events of each control in their order.
 \end{enumerate}}
 \def\TCExpectedResult{The program exits with status 0 and prints
 \texttt{mswinsck: exports, version \ldots{} and registration are right} and

@@ -28,6 +28,8 @@ enum class Result {
     invalid_operation,  // 40020: not allowed in the current state
     invalid_state,      // 40006: wrong protocol or state for the transaction
     unsupported_type,   // 40018: a type that does not travel
+    wrong_protocol,     // 40026: Listen on a datagram socket
+    already_open,       // 10037: Listen after Connect or Accept
 };
 
 [[nodiscard]] constexpr long error_number(const Result result) {
@@ -40,6 +42,10 @@ enum class Result {
             return 40006;
         case Result::unsupported_type:
             return 40018;
+        case Result::wrong_protocol:
+            return 40026;
+        case Result::already_open:
+            return 10037;
     }
     return 0;
 }
@@ -51,10 +57,14 @@ enum class Result {
         case Result::invalid_operation:
             return "Invalid operation at current state";
         case Result::invalid_state:
+        case Result::wrong_protocol:
             return "Wrong protocol or connection state for the requested "
                    "transaction or request";
         case Result::unsupported_type:
             return "Unsupported variant types";
+        case Result::already_open:
+            return "The operation is completed. No blocking operation is in "
+                   "progress.";
     }
     return "";
 }
@@ -62,11 +72,13 @@ enum class Result {
 // Listen: from Closed, Open or (again) Listening, and only for TCP.
 [[nodiscard]] constexpr Result check_listen(const SocketState state,
                                             const bool udp) {
-    if (state != SocketState::closed && state != SocketState::open &&
-        (udp || state != SocketState::listening)) {
-        return Result::invalid_operation;
+    if (udp) {
+        return Result::wrong_protocol;
     }
-    return udp ? Result::invalid_state : Result::ok;
+    return state == SocketState::closed || state == SocketState::open ||
+                   state == SocketState::listening
+               ? Result::ok
+               : Result::already_open;
 }
 
 // Bind, Connect and Accept need a closed control; so does changing Protocol,

@@ -26,8 +26,8 @@
 - **Class factory.** `DllGetClassObject` answers `CLASS_E_CLASSNOTAVAILABLE`
   for a class id it does not serve; for the class id of `Winsock` it returns a
   class factory whose `CreateInstance` makes a late-bound (`IDispatch`)
-  control built from the member table. The control keeps the value written to
-  a property, accepts a method call, does not know a name that is not in the
+  control built from the member table, with the sockets and events of
+  `REQ-0001`. The control does not know a name that is not in the
   table, and refuses aggregation (`CLASS_E_NOAGGREGATION`). After the control
   and the factory are released, `DllCanUnloadNow` answers `S_OK`.
 - **Default property.** Standalone COM shall expose one RemoteHost String
@@ -36,9 +36,9 @@
 
 ## Known limits
 
-The controls the class factory makes have none of the behaviour of the Winsock
-control: no sockets and no events. That behaviour (`REQ-0001`) stays with the
-program that includes the library (WFC).
+The controls the class factory makes have no window, no type information and no
+persistence, and `AboutBox` does nothing. The thread that makes a control has
+to run a message loop for its events.
 
 ## Verification
 
@@ -49,8 +49,8 @@ program that includes the library (WFC).
 `TC-0004` loads the DLL from a C program, creates a control through the class
 factory and runs the registration round trip in the registry of the current
 user, under WFC's own identifiers and the Microsoft ones. It also checks
-the empty RemoteHost default and reads each dispatch ID after writing the
-other.
+the empty RemoteHost default, reads each dispatch ID after writing the
+other, and lets three controls talk over the loopback address.
 
 ## Relationships
 

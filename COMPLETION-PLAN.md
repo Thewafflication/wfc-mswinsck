@@ -7,9 +7,9 @@
 ## Baseline and scope
 
 The WFC evaluator uses a nonblocking socket layer with loopback tests and
-follows the measured data, events and errors of the original. Socket options
-and the speed of connections are unmeasured. COM-created objects do not
-yet provide functional socket behavior.
+follows the measured data, events, errors and socket options of the original.
+COM-created objects use the same engine, with sockets and events. The speed of
+connections is unmeasured.
 
 This plan defines proposed work, not a claim that compatibility has been
 measured. Scope changes and variances require the relevant owner decision.
@@ -42,8 +42,9 @@ variance; the milestone status and remaining work are recorded.
   and error paths. The first [TCP fixture][tcp-reference] captures defaults,
   range errors, connect, transfer and close; `control-probe-7` of WFC
   captures data types, events, errors and UDP.
-- [ ] **M2.2** Probe byte arrays, name resolution, send progress and socket
-  options. Only the socket options remain.
+- [x] **M2.2** Probe byte arrays, name resolution, send progress and socket
+  options. `control-probe-11` of WFC (2026-12-28) has the options, the handle,
+  ports, `Bind` and arguments.
 - [x] **M2.3** Store fixtures and expected results with reference environment
   identity.
 
@@ -52,12 +53,13 @@ variance; the milestone status and remaining work are recorded.
 
 ### M3: Networking completion
 
-- [ ] **M3.1** Implement prioritized gaps and add error, ordering and loopback
-  regression cases. TC-0004 verifies standalone Protocol and port ranges.
+- [x] **M3.1** Implement prioritized gaps and add error, ordering and loopback
+  regression cases. TC-0004 verifies standalone Protocol and port ranges;
+  TC-0006 verifies the errors and the order of the events.
 - [x] **M3.2** Support byte-array transfer, asynchronous resolution and events
   within approved scope.
-- [ ] **M3.3** Implement functional socket and event behavior for standalone
-  COM clients.
+- [x] **M3.3** Implement functional socket and event behavior for standalone
+  COM clients. TC-0004 lets three controls talk to each other.
 
 **Exit:** All increments have linked evidence or an explicitly approved
 variance; the milestone status and remaining work are recorded.
@@ -68,8 +70,8 @@ variance; the milestone status and remaining work are recorded.
   registration restoration.
 - [ ] **M4.2** Test WFC programs over TCP and UDP and include failure and
   cancellation paths.
-- [ ] **M4.3** Document address-family and option limits or disposition them
-  explicitly.
+- [x] **M4.3** Document address-family and option limits or disposition them
+  explicitly. REQ-0001 has them: IPv4 only, and the options of the system.
 
 **Exit:** All increments have linked evidence or an explicitly approved
 variance; the milestone status and remaining work are recorded.

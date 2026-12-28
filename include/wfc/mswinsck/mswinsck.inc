@@ -2,38 +2,146 @@
 // MSWinsockLib; MP-0008, REQ-0001). Included once by forms.cpp after ocx_support.inc,
 // inside namespace wfc::detail. Internal to the WFC evaluator; not part of the
 // public API.
+//
+// What the control does is in engine.hpp; here are the values and the events
+// of the evaluator.
 
 // ----- Winsock -------------------------------------------------------------------
 
 namespace {
 
-enum SocketState : Integer {
-    kClosed = 0,
-    kOpen = 1,
-    kListening = 2,
-    kConnectionPending = 3,
-    kResolving = 4,
-    kConnecting = 6,
-    kConnected = 7,
-    kClosing = 8,
-    kSocketError = 9
-};
+constexpr Integer kWrongArguments = 450;
+constexpr const char* kWrongArgumentsText =
+    "Wrong number of arguments or invalid property assignment";
 
-struct WinsockState final : OcxState {
-    net::Handle socket{net::kInvalid};
-    std::string received;  // data waiting for GetData
-    std::map<long, net::Handle> pending;  // connections offered, by request
-    std::unique_ptr<net::Lookup> lookup;  // the address of RemoteHost
-    long sent{0};  // bytes SendData took and no event has told yet
-    bool peer_closed{false};
-    bool bound{false};
-    bool port_given{false};  // the system chose LocalPort, until Close
-    ~WinsockState() override {
-        net::close(socket);
-        for (const auto& [id, handle] : pending) {
-            net::close(handle);
+[[nodiscard]] NativeFailure native_failure(
+    const wfc::mswinsck::Failure& failure) {
+    return NativeFailure{static_cast<Integer>(failure.number), failure.text};
+}
+
+// `value` as a property or an argument of `type` takes it; nothing when it is
+// no such value.
+[[nodiscard]] std::optional<Value> converted(Interpreter& in, Value value,
+                                             const char* type) {
+    if (std::holds_alternative<ObjectInstance>(value)) {
+        value = Value{FormSupport::text_of(value)};  // its default property
+    } else if (std::holds_alternative<Empty>(value) &&
+               std::string_view{type} != "String") {
+        value = Value{Integer{0}};
+    }
+    NativeFailure failure;
+    if (std::holds_alternative<Null>(value) ||
+        !coerce_property(in, value, type, failure)) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+// The engine of a control and the way to its events. `in` and `control` are
+// set for each call, for the evaluator does not keep them for the control.
+struct WinsockState final : OcxState, wfc::mswinsck::Host {
+    wfc::mswinsck::Engine engine{*this};
+    Interpreter* in{nullptr};
+    ControlObject* control{nullptr};
+
+    // While it is closed, the form may have set the properties by itself.
+    void load() {
+        if (engine.properties().state != wfc::mswinsck::SocketState::closed) {
+            return;
+        }
+        const auto& own = engine.properties();
+        if (const long value = property_whole(*control, "protocol");
+            value != own.protocol) {
+            static_cast<void>(engine.set_protocol(value));
+        }
+        if (const long value = property_whole(*control, "localport");
+            value != own.local_port) {
+            static_cast<void>(engine.set_local_port(value));
+        }
+        if (const long value = property_whole(*control, "remoteport");
+            value != own.remote_port) {
+            static_cast<void>(engine.set_remote_port(value));
+        }
+        if (const std::string value = property_text(*control, "remotehost");
+            value != own.remote_host) {
+            static_cast<void>(engine.set_remote_host(value));
         }
     }
+
+    void store() {
+        const auto& own = engine.properties();
+        const auto whole = [&](const char* name, const long value) {
+            control->values[name] = Value{static_cast<Integer>(value)};
+        };
+        whole("protocol", own.protocol);
+        whole("localport", own.local_port);
+        whole("remoteport", own.remote_port);
+        whole("sockethandle", own.handle);
+        whole("bytesreceived", own.bytes_received);
+        control->values["state"] =
+            Value{static_cast<Int16>(own.state)};  // an Integer
+        control->values["remotehost"] = Value{own.remote_host};
+        control->values["remotehostip"] = Value{own.remote_host_ip};
+    }
+
+    void changed() override {
+        store();
+        // A real host sleeps in its message loop: a wake-up timer polls
+        // sockets for as long as one is open.
+        auto& runtime = FormSupport::runtime(*in);
+        if (runtime.headless == nullptr && engine.awake() &&
+            !runtime.sockets_awake) {
+            runtime.host->wake_timer(0, 25);
+            runtime.sockets_awake = true;
+        }
+    }
+
+    // Raises an event for the form and for the variables that hold the
+    // control. `event`: its name and those of its parameters, as declared.
+    [[nodiscard]] bool raise(const std::vector<std::string>& event,
+                             const std::vector<Value>& values) {
+        std::vector<CallArgument> arguments;
+        arguments.reserve(values.size());
+        for (const Value& value : values) {
+            arguments.push_back(CallArgument{value, nullptr, false, {}});
+        }
+        // The handler may call the control, which sets these again.
+        Interpreter* const running = in;
+        ControlObject* const self = control;
+        const bool ok = FormSupport::raise_from_host(
+            *running, *self, lower_text(event.front()), event, arguments,
+            FormSupport::offset_of(*running));
+        in = running;
+        control = self;
+        return ok;
+    }
+
+    bool on_error(const int number, const std::string& text) override {
+        return raise({"Error", "Number", "Description", "Scode", "Source",
+                      "HelpFile", "HelpContext", "CancelDisplay"},
+                     {Value{static_cast<Int16>(number)}, Value{text},
+                      Value{static_cast<Integer>(
+                          0x800A0000U |
+                          (static_cast<unsigned>(number) & 0xFFFFU))},
+                      Value{std::string{"Winsock"}}, Value{std::string{}},
+                      Value{Integer{0}}, Value{true}});
+    }
+    bool on_data_arrival(const long total) override {
+        return raise({"DataArrival", "bytesTotal"},
+                     {Value{static_cast<Integer>(total)}});
+    }
+    bool on_connect() override { return raise({"Connect"}, {}); }
+    bool on_connection_request(const long request) override {
+        return raise({"ConnectionRequest", "requestID"},
+                     {Value{static_cast<Integer>(request)}});
+    }
+    bool on_close() override { return raise({"Close"}, {}); }
+    bool on_send_progress(const long sent, const long remaining) override {
+        return raise({"SendProgress", "bytesSent", "bytesRemaining"},
+                     {Value{static_cast<Integer>(sent)},
+                      Value{static_cast<Integer>(remaining)}});
+    }
+    bool on_send_complete() override { return raise({"SendComplete"}, {}); }
 };
 
 std::vector<std::weak_ptr<InstanceData>>& live_sockets() {
@@ -41,110 +149,18 @@ std::vector<std::weak_ptr<InstanceData>>& live_sockets() {
     return sockets;
 }
 
-[[nodiscard]] WinsockState& socket_state(ControlObject& control) {
+// The state of a control, ready for a call.
+[[nodiscard]] std::shared_ptr<WinsockState> socket_state(
+    Interpreter& in, ControlObject& control) {
     if (control.comctl->ocx == nullptr) {
         control.comctl->ocx = std::make_shared<WinsockState>();
         live_sockets().push_back(control.self);
     }
-    return static_cast<WinsockState&>(*control.comctl->ocx);
-}
-
-void set_state(Interpreter& in, ControlObject& control, const Integer state) {
-    control.values["state"] = Value{static_cast<Int16>(state)};  // an Integer
-    // A real host sleeps in its message loop: a wake-up timer polls sockets
-    // for as long as one is open.
-    auto& runtime = FormSupport::runtime(in);
-    if (runtime.headless == nullptr) {
-        const bool awake = wfc::mswinsck::keeps_host_awake(
-            static_cast<wfc::mswinsck::SocketState>(state));
-        if (awake && !runtime.sockets_awake) {
-            runtime.host->wake_timer(0, 25);
-            runtime.sockets_awake = true;
-        }
-    }
-}
-
-void reset_socket(Interpreter& in, ControlObject& control, const Integer state) {
-    auto& socket = socket_state(control);
-    net::close(socket.socket);
-    socket.socket = net::kInvalid;
-    for (const auto& [id, handle] : socket.pending) {
-        net::close(handle);
-    }
-    socket.pending.clear();
-    socket.received.clear();
-    socket.lookup.reset();
-    socket.sent = 0;
-    socket.bound = false;
-    if (std::exchange(socket.port_given, false)) {
-        control.values["localport"] = Value{Integer{0}};
-    }
-    socket.peer_closed = false;
-    control.values["bytesreceived"] = Value{Integer{0}};
-    set_state(in, control, state);
-}
-
-// Raises an event for the form and for the variables that hold the control.
-// `event`: its name and those of its parameters, as they are declared.
-[[nodiscard]] bool raise_socket_event(Interpreter& in, ControlObject& control,
-                                      const std::vector<std::string>& event,
-                                      const std::vector<Value>& values) {
-    std::vector<CallArgument> arguments;
-    arguments.reserve(values.size());
-    for (const Value& value : values) {
-        arguments.push_back(CallArgument{value, nullptr, false, {}});
-    }
-    return FormSupport::raise_from_host(in, control, lower_text(event.front()),
-                                        event, arguments,
-                                        FormSupport::offset_of(in));
-}
-
-// LocalPort tells the port of the socket while it is open.
-void take_local_port(ControlObject& control) {
-    auto& socket = socket_state(control);
-    if (property_whole(control, "localport") == 0) {
-        socket.port_given = true;
-    }
-    control.values["localport"] =
-        Value{static_cast<Integer>(net::local_port(socket.socket))};
-}
-
-// Reports a socket failure as the Error event.
-[[nodiscard]] bool socket_error(Interpreter& in, ControlObject& control,
-                                const int code) {
-    reset_socket(in, control, kSocketError);
-    std::vector<Value> arguments{Value{static_cast<Int16>(code)},
-                                 Value{net::error_text(code)},
-                                 Value{static_cast<Integer>(
-                                     0x800A0000U |
-                                     (static_cast<unsigned>(code) & 0xFFFFU))},
-                                 Value{std::string{"Winsock"}},
-                                 Value{std::string{}},
-                                 Value{Integer{0}},
-                                 Value{true}};
-    return raise_socket_event(
-        in, control,
-        {"Error", "Number", "Description", "Scode", "Source", "HelpFile",
-         "HelpContext", "CancelDisplay"},
-        arguments);
-}
-
-[[nodiscard]] bool is_udp(ControlObject& control) {
-    return property_whole(control, "protocol") == 1;
-}
-
-[[nodiscard]] long socket_status(ControlObject& control) {
-    return property_whole(control, "state");
-}
-
-[[nodiscard]] wfc::mswinsck::SocketState current_state(ControlObject& control) {
-    return static_cast<wfc::mswinsck::SocketState>(socket_status(control));
-}
-
-// A refusal of the state rules (states.hpp) as the control reports it.
-[[nodiscard]] NativeFailure refusal(const wfc::mswinsck::Result result) {
-    return NativeFailure{static_cast<Integer>(wfc::mswinsck::error_number(result)),
-                         wfc::mswinsck::error_message(result)};
+    auto state = std::static_pointer_cast<WinsockState>(control.comctl->ocx);
+    state->in = &in;
+    state->control = &control;
+    state->load();
+    return state;
 }
 
 // The bytes of a value as Winsock sends them (measured, control-probe-7);
@@ -265,12 +281,17 @@ void take_local_port(ControlObject& control) {
 }
 
 // The type GetData reads: that of a declared variable, else the one the call
-// names, else that of what the Variant holds (an empty one takes bytes).
-[[nodiscard]] long wire_type(const CallArgument& target, const Value* named) {
+// names (0 when it names none), else that of what the Variant holds (an empty
+// one takes bytes).
+[[nodiscard]] long wire_type(Interpreter& in, const CallArgument& target,
+                             const Value* named) {
     const Value& held =
         target.byref_target != nullptr ? *target.byref_target : target.value;
     if (named != nullptr && !target.typed_target && !target.array_target) {
-        return static_cast<long>(as_double(*named));
+        const auto number = converted(in, *named, "Long");
+        return number.has_value() && !std::holds_alternative<Empty>(*named)
+                   ? static_cast<long>(std::get<Integer>(*number))
+                   : 0;
     }
     if (const auto* array = std::get_if<ArrayValue>(&held)) {
         return !array->is_variant_element && !array->is_object_element &&
@@ -310,456 +331,175 @@ void take_local_port(ControlObject& control) {
         held);
 }
 
-// One pass over a socket control; false when a handler failed.
-[[nodiscard]] bool poll_socket(Interpreter& in, ControlObject& control) {
-    auto& socket = socket_state(control);
-    int error = 0;
-    if (socket.sent > 0) {
-        // One pair of events for everything sent since the last look.
-        const Value sent{static_cast<Integer>(std::exchange(socket.sent, 0))};
-        if (!raise_socket_event(in, control, {"SendProgress", "bytesSent", "bytesRemaining"},
-                                {sent, Value{Integer{0}}})) {
-            return false;
-        }
-        if (socket_status(control) == kConnected &&
-            !raise_socket_event(in, control, {"SendComplete"}, {})) {
-            return false;
-        }
-    }
-    const long state = socket_status(control);
-    if (state == kResolving) {
-        std::string address;
-        const auto progress = socket.lookup != nullptr
-                                  ? socket.lookup->status(address, error)
-                                  : net::Progress::Failed;
-        if (progress == net::Progress::Pending) {
-            return true;
-        }
-        socket.lookup.reset();
-        if (progress == net::Progress::Failed) {
-            return socket_error(in, control, error);
-        }
-        control.values["remotehostip"] = Value{address};
-        if (net::connect(
-                socket.socket, address,
-                static_cast<int>(property_whole(control, "remoteport")),
-                address, error) == net::Progress::Failed) {
-            return socket_error(in, control, error);
-        }
-        set_state(in, control, kConnecting);
-        return true;
-    }
-    if (state == kListening) {
-        for (;;) {
-            const net::Handle accepted = net::accept(socket.socket, error);
-            if (accepted == net::kInvalid) {
-                return error == 0 || socket_error(in, control, error);
-            }
-            const long request = static_cast<long>(accepted);
-            socket.pending[request] = accepted;
-            if (!raise_socket_event(in, control, {"ConnectionRequest", "requestID"},
-                                    {Value{static_cast<Integer>(request)}})) {
-                return false;
-            }
-            // A request nobody accepted is refused.
-            if (const auto left = socket.pending.find(request);
-                left != socket.pending.end()) {
-                net::close(left->second);
-                socket.pending.erase(left);
-            }
-        }
-    }
-    if (state == kConnecting) {
-        const auto progress = net::connect_status(socket.socket, error);
-        if (progress == net::Progress::Pending) {
-            return true;
-        }
-        if (progress == net::Progress::Failed) {
-            return socket_error(in, control, error);
-        }
-        std::string address;
-        int port = 0;
-        if (net::peer(socket.socket, address, port)) {
-            control.values["remotehostip"] = Value{address};
-        }
-        take_local_port(control);
-        set_state(in, control, kConnected);
-        return raise_socket_event(in, control, {"Connect"}, {});
-    }
-    if (state == kConnected && !is_udp(control)) {
-        const long count = net::receive(socket.socket, socket.received, error);
-        if (count > 0) {
-            control.values["bytesreceived"] =
-                Value{static_cast<Integer>(socket.received.size())};
-            if (!raise_socket_event(
-                    in, control, {"DataArrival", "bytesTotal"},
-                    {Value{static_cast<Integer>(socket.received.size())}})) {
-                return false;
-            }
-        } else if (count == 0) {
-            set_state(in, control, kClosing);
-            return raise_socket_event(in, control, {"Close"}, {});
-        } else if (error != 0) {
-            return socket_error(in, control, error);
-        }
-        return true;
-    }
-    if (state == kOpen && is_udp(control)) {
-        for (;;) {
-            std::string datagram;
-            std::string address;
-            int port = 0;
-            const long count =
-                net::receive_from(socket.socket, datagram, address, port, error);
-            if (count < 0) {
-                return error == 0 || socket_error(in, control, error);
-            }
-            socket.received = datagram;
-            control.values["remotehostip"] = Value{address};
-            control.values["remoteport"] = Value{static_cast<Integer>(port)};
-            control.values["bytesreceived"] =
-                Value{static_cast<Integer>(socket.received.size())};
-            if (!raise_socket_event(
-                    in, control, {"DataArrival", "bytesTotal"},
-                    {Value{static_cast<Integer>(socket.received.size())}})) {
-                return false;
-            }
-            // What the handler leaves of a datagram is lost.
-            socket.received.clear();
-            control.values["bytesreceived"] = Value{Integer{0}};
-            if (socket_status(control) != kOpen) {
-                return true;
-            }
-        }
-    }
-    return true;
-}
-
-// Opens the control's socket when it has none; false on failure.
-[[nodiscard]] bool ensure_socket(Interpreter& in, ControlObject& control,
-                                 NativeFailure& failure) {
-    auto& socket = socket_state(control);
-    if (socket.socket != net::kInvalid) {
-        return true;
-    }
-    int error = 0;
-    socket.socket = net::open(is_udp(control), error);
-    if (socket.socket == net::kInvalid) {
-        failure = NativeFailure{static_cast<Integer>(error),
-                                net::error_text(error)};
-        return false;
-    }
-    control.values["sockethandle"] =
-        Value{static_cast<Integer>(socket.socket)};
-    static_cast<void>(in);
-    return true;
-}
-
-[[nodiscard]] bool bind_socket(Interpreter& in, ControlObject& self,
-                               const std::string& address, const long port,
-                               NativeFailure& failure) {
-    if (!ensure_socket(in, self, failure)) {
-        return false;
-    }
-    auto& socket = socket_state(self);
-    int error = 0;
-    if (!net::bind(socket.socket, address, static_cast<int>(port), error)) {
-        failure = NativeFailure{static_cast<Integer>(error),
-                                net::error_text(error)};
-        return false;
-    }
-    take_local_port(self);
-    socket.bound = true;
-    return true;
-}
-
 bool winsock_get(Interpreter& in, ControlObject& self, const std::string& member,
                  std::vector<CallArgument>& arguments, Value& result,
                  NativeFailure& failure) {
-    auto& socket = socket_state(self);
+    if (member == "localip" || member == "localhostname") {
+        result = Value{member == "localip" ? net::local_address()
+                                           : net::host_name()};
+        return true;
+    }
+    // The fewest and the most arguments of each method.
+    static const std::map<std::string, std::pair<std::size_t, std::size_t>>
+        kMethods{{"close", {0, 0}},    {"listen", {0, 0}},
+                 {"bind", {0, 2}},     {"connect", {0, 2}},
+                 {"accept", {1, 1}},   {"senddata", {1, 1}},
+                 {"getdata", {1, 3}},  {"peekdata", {1, 3}}};
+    const auto method = kMethods.find(member);
+    const auto state = socket_state(in, self);
+    if (method == kMethods.end()) {
+        state->store();
+        return false;  // the value of a property
+    }
+    result = Value{Empty{}};
+    if (arguments.size() < method->second.first ||
+        arguments.size() > method->second.second) {
+        failure = NativeFailure{kWrongArguments, kWrongArgumentsText};
+        return true;
+    }
+    auto& engine = state->engine;
+    const auto done = [&](const wfc::mswinsck::Failure& refused) {
+        state->store();
+        if (refused) {
+            failure = native_failure(refused);
+        }
+        return true;
+    };
     const auto optional = [&](const std::size_t at) -> const Value* {
         return at < arguments.size() && !arguments[at].omitted
                    ? &arguments[at].value
                    : nullptr;
     };
-    result = Value{Empty{}};
-    if (member == "localip") {
-        result = Value{net::local_address()};
-        return true;
-    }
-    if (member == "localhostname") {
-        result = Value{net::host_name()};
-        return true;
-    }
+    using wfc::mswinsck::refusal;
+    using wfc::mswinsck::Result;
     if (member == "close") {
-        const bool had_socket = socket.socket != net::kInvalid;
-        reset_socket(in, self, kClosed);
-        static_cast<void>(had_socket);
-        return true;
+        engine.close();
+        return done({});
     }
     if (member == "listen") {
-        if (const auto refused = wfc::mswinsck::check_listen(
-                current_state(self), is_udp(self));
-            refused != wfc::mswinsck::Result::ok) {
-            failure = refusal(refused);
-            return true;
-        }
-        if (socket.socket == net::kInvalid &&
-            !bind_socket(in, self, "", property_whole(self, "localport"),
-                         failure)) {
-            return true;
-        }
-        int error = 0;
-        if (!net::listen(socket.socket, error)) {
-            failure = NativeFailure{static_cast<Integer>(error),
-                                    net::error_text(error)};
-            return true;
-        }
-        set_state(in, self, kListening);
-        return true;
+        return done(engine.listen());
     }
-    if (member == "bind") {
-        if (const auto refused = wfc::mswinsck::check_closed(
-                    current_state(self));
-                refused != wfc::mswinsck::Result::ok) {
-            failure = refusal(refused);
-            return true;
+    if (member == "bind" || member == "connect") {
+        if (const auto refused = refusal(
+                wfc::mswinsck::check_closed(engine.properties().state))) {
+            return done(refused);
         }
-        const long port = optional(0) != nullptr
-                              ? static_cast<long>(as_double(*optional(0)))
-                              : property_whole(self, "localport");
-        const std::string address =
-            optional(1) != nullptr ? FormSupport::text_of(*optional(1))
-                                   : std::string{};
-        if (bind_socket(in, self, address, port, failure)) {
-            set_state(in, self, kOpen);
+        const bool bind = member == "bind";
+        const Value* const port = optional(bind ? 0 : 1);
+        const Value* const host = optional(bind ? 1 : 0);
+        std::optional<Value> number;
+        std::optional<Value> text;
+        if ((port != nullptr &&
+             !(number = converted(in, *port, "Long")).has_value()) ||
+            (host != nullptr &&
+             !(text = converted(in, *host, "String")).has_value())) {
+            return done(refusal(Result::unsupported_type));
         }
-        return true;
-    }
-    if (member == "connect") {
-        if (const auto refused = wfc::mswinsck::check_closed(
-                    current_state(self));
-                refused != wfc::mswinsck::Result::ok) {
-            failure = refusal(refused);
-            return true;
+        if (text.has_value() && !bind) {
+            static_cast<void>(
+                engine.set_remote_host(std::get<std::string>(*text)));
         }
-        if (optional(0) != nullptr) {
-            self.values["remotehost"] = Value{FormSupport::text_of(*optional(0))};
-        }
-        if (optional(1) != nullptr) {
-            self.values["remoteport"] =
-                Value{static_cast<Integer>(as_double(*optional(1)))};
-        }
-        if (is_udp(self)) {
-            // A datagram socket "connects" by remembering the peer.
-            if (ensure_socket(in, self, failure)) {
-                set_state(in, self, kOpen);
+        if (number.has_value()) {
+            const long wanted = std::get<Integer>(*number);
+            if (const auto refused = bind ? engine.set_local_port(wanted)
+                                          : engine.set_remote_port(wanted)) {
+                return done(refused);
             }
-            return true;
         }
-        if (!ensure_socket(in, self, failure)) {
-            return true;
-        }
-        std::string address;
-        int error = 0;
-        if (const std::string host = property_text(self, "remotehost");
-            net::is_name(host)) {
-            socket.lookup = net::look_up(host, error);
-            if (socket.lookup == nullptr) {
-                if (!socket_error(in, self, error)) {
-                    failure = FormSupport::reported();
-                }
-                return true;
-            }
-            set_state(in, self, kResolving);
-            return true;
-        }
-        const auto progress = net::connect(
-            socket.socket, property_text(self, "remotehost"),
-            static_cast<int>(property_whole(self, "remoteport")), address, error);
-        if (progress == net::Progress::Failed) {
-            if (!socket_error(in, self, error)) {
-                failure = FormSupport::reported();
-            }
-            return true;
-        }
-        self.values["remotehostip"] = Value{address};
-        set_state(in, self, kConnecting);
-        return true;
+        return done(bind ? engine.bind(text.has_value()
+                                           ? std::get<std::string>(*text)
+                                           : std::string{})
+                         : engine.connect());
     }
     if (member == "accept") {
-        if (const auto refused = wfc::mswinsck::check_closed(
-                    current_state(self));
-                refused != wfc::mswinsck::Result::ok) {
-            failure = refusal(refused);
+        const auto request = converted(in, arguments[0].value, "Long");
+        if (!request.has_value()) {
+            failure = NativeFailure{13, "Type mismatch"};
             return true;
         }
-        const long request = optional(0) != nullptr
-                                 ? static_cast<long>(as_double(*optional(0)))
-                                 : 0;
-        // The request belongs to the listening control that raised it.
-        const auto form = self.form.lock();
-        net::Handle taken = net::kInvalid;
-        if (form != nullptr) {
-            FormSupport::for_each_control(*form, [&](ControlObject& other) {
-                if (other.comctl != nullptr &&
-                    other.comctl->ocx != nullptr && &other != &self) {
-                    auto& state = static_cast<WinsockState&>(*other.comctl->ocx);
-                    const auto found = state.pending.find(request);
-                    if (found != state.pending.end() && taken == net::kInvalid) {
-                        taken = found->second;
-                        state.pending.erase(found);
-                    }
-                }
-            });
-        }
-        if (taken == net::kInvalid) {
-            constexpr int kNotASocket = 10038;
-            failure = NativeFailure{kNotASocket, net::error_text(kNotASocket)};
-            return true;
-        }
-        socket.socket = taken;
-        std::string address;
-        int port = 0;
-        if (net::peer(taken, address, port)) {
-            self.values["remotehostip"] = Value{address};
-            self.values["remoteport"] = Value{static_cast<Integer>(port)};
-        }
-        take_local_port(self);
-        self.values["sockethandle"] = Value{static_cast<Integer>(taken)};
-        set_state(in, self, kConnected);
-        return true;
+        return done(engine.accept(std::get<Integer>(*request)));
     }
     if (member == "senddata") {
-        if (arguments.size() != 1U) {
-            failure = NativeFailure{450, "Wrong number of arguments"};
-            return true;
-        }
-        const auto refused = wfc::mswinsck::check_send(current_state(self),
-                                                       is_udp(self));
-        if (refused != wfc::mswinsck::Result::ok) {
-            failure = refusal(refused);
-            return true;
+        if (const auto refused = engine.check_send()) {
+            return done(refused);
         }
         const auto wire =
             wire_bytes(arguments[0].lent_array &&
                                arguments[0].byref_target != nullptr
                            ? *arguments[0].byref_target
                            : arguments[0].value);
-        if (!wire.has_value()) {
-            failure = refusal(wfc::mswinsck::Result::unsupported_type);
-            return true;
-        }
-        const std::string& bytes = *wire;
-        int error = 0;
-        if (is_udp(self)) {
-            if (!ensure_socket(in, self, failure)) {
-                return true;
-            }
-            if (!socket.bound && property_whole(self, "localport") > 0 &&
-                !bind_socket(in, self, "", property_whole(self, "localport"),
-                             failure)) {
-                return true;  // a datagram uses LocalPort as its own port
-            }
-            if (socket_status(self) == kClosed) {
-                set_state(in, self, kOpen);
-            }
-            if (!net::send_to(socket.socket, bytes,
-                              property_text(self, "remotehost"),
-                              static_cast<int>(property_whole(self, "remoteport")),
-                              error)) {
-                failure = NativeFailure{static_cast<Integer>(error),
-                                        net::error_text(error)};
-                return true;
-            }
-        } else {
-            if (!net::send(socket.socket, bytes, error)) {
-                if (!socket_error(in, self, error)) {
-                    failure = FormSupport::reported();
-                }
-                return true;
-            }
-            // SendProgress and SendComplete follow when events run.
-            socket.sent += static_cast<long>(bytes.size());
-        }
-        return true;
+        return done(wire.has_value() ? engine.send(*wire)
+                                     : refusal(Result::unsupported_type));
     }
-    if (member == "getdata" || member == "peekdata") {
-        if (arguments.empty()) {
-            failure = NativeFailure{450, "Wrong number of arguments"};
-            return true;
-        }
-        const bool udp = is_udp(self);
-        if (const auto refused =
-                wfc::mswinsck::check_receive(current_state(self), udp);
-            refused != wfc::mswinsck::Result::ok) {
-            failure = refusal(refused);
-            return true;
-        }
-        if (udp && socket.received.empty()) {
-            return true;  // no datagram: the variable stays as it is
-        }
-        const long type = wire_type(arguments[0], optional(1));
-        if (!wfc::mswinsck::type_travels(type)) {
-            failure = refusal(wfc::mswinsck::Result::unsupported_type);
-            return true;
-        }
-        std::size_t limit = socket.received.size();
-        if (optional(2) != nullptr) {
-            const double most = as_double(*optional(2));
-            if (most < 0.0) {
-                constexpr int kBadArgument = 10014;
-                failure =
-                    NativeFailure{kBadArgument, net::error_text(kBadArgument)};
-                return true;
-            }
-            limit = std::min(limit, static_cast<std::size_t>(most));
-        }
-        if (const auto width =
-                static_cast<std::size_t>(wfc::mswinsck::type_width(type));
-            width > 0U) {
-            limit = limit < width ? 0U : width;  // all of the value or nothing
-        }
-        if (Value* target = arguments[0].byref_target; target != nullptr) {
-            // An array of fixed size has no room for other elements.
-            const auto* fixed = std::get_if<ArrayValue>(target);
-            if (!arguments[0].array_target || fixed == nullptr ||
-                fixed->is_dynamic) {
-                *target = wire_value(socket.received.substr(0, limit), type);
-            }
-        }
-        const bool cut = udp && limit < socket.received.size();
-        if (member == "getdata") {
-            socket.received.erase(0, udp ? std::string::npos : limit);
-            self.values["bytesreceived"] =
-                Value{static_cast<Integer>(socket.received.size())};
-        }
-        if (cut) {
-            // The rest of a datagram is lost.
-            constexpr int kMessageSize = 10040;
-            failure =
-                NativeFailure{kMessageSize, net::error_text(kMessageSize)};
-        }
-        return true;
+    // GetData and PeekData
+    bool nothing = false;
+    if (const auto refused = engine.check_receive(nothing)) {
+        return done(refused);
     }
-    return false;
+    if (nothing) {
+        return true;  // no datagram: the variable stays as it is
+    }
+    const long type = wire_type(in, arguments[0], optional(1));
+    if (!wfc::mswinsck::type_travels(type)) {
+        return done(refusal(Result::unsupported_type));
+    }
+    std::optional<double> most;
+    if (optional(2) != nullptr) {
+        // What is no number does not limit anything.
+        if (const auto number = converted(in, *optional(2), "Double")) {
+            most = std::get<double>(*number);
+        }
+    }
+    std::string bytes;
+    const auto refused = engine.receive(
+        static_cast<std::size_t>(wfc::mswinsck::type_width(type)),
+        most.has_value() ? &*most : nullptr, member == "peekdata", bytes);
+    if (refused.number == wfc::mswinsck::kBadArgument) {
+        return done(refused);
+    }
+    if (Value* target = arguments[0].byref_target; target != nullptr) {
+        // An array of fixed size has no room for other elements.
+        const auto* fixed = std::get_if<ArrayValue>(target);
+        if (!arguments[0].array_target || fixed == nullptr ||
+            fixed->is_dynamic) {
+            *target = wire_value(bytes, type);
+        }
+    }
+    return done(refused);
 }
 
 bool winsock_put(Interpreter& in, ControlObject& self, const std::string& member,
                  const Value& value, NativeFailure& failure) {
-    if (member == "protocol" || member == "localport" ||
-        ((member == "remotehost" || member == "remoteport") &&
-         !is_udp(self))) {
-        if (const auto refused =
-                wfc::mswinsck::check_closed(current_state(self));
-            refused != wfc::mswinsck::Result::ok) {
-            failure = refusal(refused);
-            return true;
-        }
+    if (member == "state" || member == "bytesreceived" ||
+        member == "sockethandle" || member == "localip" ||
+        member == "localhostname" || member == "remotehostip") {
+        failure = NativeFailure{kWrongArguments, kWrongArgumentsText};
+        return true;
     }
-    static_cast<void>(in);
-    static_cast<void>(value);
-    return false;
+    const bool host = member == "remotehost" || member == "_remotehost";
+    if (!host && member != "protocol" && member != "localport" &&
+        member != "remoteport") {
+        return false;
+    }
+    const auto wanted = converted(in, value, host ? "String" : "Long");
+    if (!wanted.has_value()) {
+        failure = NativeFailure{13, "Type mismatch"};
+        return true;
+    }
+    const auto state = socket_state(in, self);
+    auto& engine = state->engine;
+    const long number =
+        host ? 0L : static_cast<long>(std::get<Integer>(*wanted));
+    const auto refused =
+        host ? engine.set_remote_host(std::get<std::string>(*wanted))
+        : member == "protocol"  ? engine.set_protocol(number)
+        : member == "localport" ? engine.set_local_port(number)
+                                : engine.set_remote_port(number);
+    state->store();
+    if (refused) {
+        failure = native_failure(refused);
+    }
+    return true;
 }
 
 }  // namespace
@@ -782,7 +522,7 @@ bool ocx_poll_sockets(Interpreter& in) {
     std::stable_partition(
         snapshot.begin(), snapshot.end(), [](const auto& instance) {
             ControlObject* control = control_of(*instance);
-            return control != nullptr && socket_status(*control) == kListening;
+            return control != nullptr && FormSupport::number_of(*control, "state") == 2.0;
         });
     for (const auto& instance : snapshot) {
         ControlObject* control = control_of(*instance);
@@ -790,9 +530,11 @@ bool ocx_poll_sockets(Interpreter& in) {
             control->comctl->ocx == nullptr) {
             continue;
         }
-        if (!poll_socket(in, *control)) {
+        const auto state = socket_state(in, *control);
+        if (!state->engine.poll()) {
             return false;
         }
+        state->store();
     }
     return true;
 }

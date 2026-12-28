@@ -1,0 +1,51 @@
+\documentclass[letterpaper]{article}
+
+\usepackage[letterpaper,margin=1in]{geometry}
+
+% Compile from the repository root so this path resolves to the pinned WSP
+% submodule.
+\input{wsp/testing/test-case-library.tex}
+
+\begin{document}
+\def\TCID{TC-0006}
+\def\TCTitle{Behaviour of the Winsock control}
+\def\TCPurpose{Verify the engine that the WFC evaluator and the COM objects
+share: states, ports, handles, errors and the order of the events.}
+\def\TCPriority{\TCPriorityHigh}
+
+\def\TCRequirementRef{REQ-0001}
+\def\TCDesignRef{Not applicable.}
+\def\TCFeatureRef{\texttt{include/wfc/mswinsck/engine.hpp};
+\texttt{src/engine.cpp}; \texttt{tests/engine\_test.cpp}.}
+\def\TCTestTechnique{Scenario testing with a host that writes down the
+events; the expected values are the answers of Visual Basic 6
+(\texttt{control-probe-7} and \texttt{control-probe-11} of WFC).}
+
+\def\TCPreconditions{The library is built and the test program
+\texttt{mswinsck\_engine\_test} exists.}
+\def\TCEnvironment{Windows. The program sets \texttt{WFC\_LAN\_ADDRESS} to
+\texttt{127.0.0.1}, so only the loopback address is used, with ports the system
+picks. CTest runs the program with a 60 second timeout.}
+\def\TCAssumptions{The name \texttt{no-such-host.invalid} has no address.}
+
+\def\TCInputData{Short texts, a datagram of 65508 bytes, ports out of range
+and in use.}
+\def\TCInitialState{None.}
+
+\def\TCProcedure{\begin{enumerate}
+  \item Run \texttt{mswinsck\_engine\_test} (CTest
+    \texttt{TC-0006-engine}, in WFC \texttt{wfc-mswinsck-TC-0006-engine}).
+  \item Connect a control to one that listens; a third accepts. Send twice,
+    close the client, and check states, handles, ports and events.
+  \item Check the refused values, a second \texttt{Bind}, a port in use, a
+    name without an address, port 0 and a refused connection.
+  \item Exchange a datagram; check that \texttt{Listen}, an empty datagram and
+    one that is too long behave as measured.
+\end{enumerate}}
+\def\TCExpectedResult{The program exits with status 0 and prints
+\texttt{engine: ok}; no \texttt{FAIL} line is written.}
+\def\TCPostConditions{None; the test writes no files.}
+
+\TCTemplate
+
+\end{document}

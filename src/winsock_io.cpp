@@ -3,6 +3,8 @@
 #if defined(_WIN32) && !defined(WFC_WINELIB)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+// inet_addr reads the short forms of an address (127.1), as the control does.
+#define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
@@ -71,6 +73,15 @@ void trace(const char* what, const std::string& peer, int port,
            error == WSAEALREADY;
 }
 
+// A dotted address, also with fewer than four numbers ("127.1", "5").
+[[nodiscard]] bool numeric(const std::string& host, in_addr& address) {
+    if (host.empty() || host.front() < '0' || host.front() > '9') {
+        return false;
+    }
+    address.s_addr = inet_addr(host.c_str());
+    return address.s_addr != INADDR_NONE || is_broadcast(host);
+}
+
 // An IPv4 address for `host` (a name or dotted address).
 [[nodiscard]] bool resolve(const std::string& host, const int port,
                            sockaddr_in& address, int& error) {
@@ -84,6 +95,9 @@ void trace(const char* what, const std::string& peer, int port,
     address.sin_port = htons(static_cast<u_short>(port));
     if (host.empty()) {
         address.sin_addr.s_addr = htonl(INADDR_ANY);
+        return true;
+    }
+    if (numeric(host, address.sin_addr)) {
         return true;
     }
     addrinfo hints{};
@@ -176,7 +190,11 @@ private:
 
 bool is_name(const std::string& host) {
     in_addr address{};
-    return !host.empty() && InetPtonA(AF_INET, host.c_str(), &address) != 1;
+    return !host.empty() && !numeric(host, address);
+}
+
+bool is_lookup_error(const int error) {
+    return error >= WSAHOST_NOT_FOUND && error <= WSANO_DATA;
 }
 
 std::unique_ptr<Lookup> look_up(const std::string& host, int& error) {
@@ -476,7 +494,16 @@ std::string error_text(const int error) {
             return "Address in use";
         case WSAECONNREFUSED:
             return "Connection is forcefully rejected";
+        case WSAEACCES:
+            return "The requested address is a broadcast address, but flag is "
+                   "not set";
+        case WSAEADDRNOTAVAIL:
+            return "Address is not available from the local machine";
+        case WSAEAFNOSUPPORT:
+            return "Address Family is not supported";
         case WSAECONNRESET:
+            return "The connection is reset by remote side";
+        case WSAECONNABORTED:
             return "Connection is aborted due to timeout or other failure";
         case WSAETIMEDOUT:
             return "Connection timed out";
@@ -511,6 +538,9 @@ std::string error_text(const int error) {
 #else
 
 bool is_name(const std::string&) {
+    return false;
+}
+bool is_lookup_error(int) {
     return false;
 }
 std::unique_ptr<Lookup> look_up(const std::string&, int& error) {

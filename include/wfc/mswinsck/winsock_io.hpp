@@ -38,6 +38,8 @@ public:
 };
 // Whether `host` needs a search: it is not empty and not a dotted address.
 [[nodiscard]] bool is_name(const std::string& host);
+// Whether `error` says that a name has no address.
+[[nodiscard]] bool is_lookup_error(int error);
 // Null when the search cannot start.
 [[nodiscard]] std::unique_ptr<Lookup> look_up(const std::string& host,
                                               int& error);

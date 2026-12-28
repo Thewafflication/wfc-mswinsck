@@ -9,11 +9,13 @@ MSWinsockLib 1.0 capture. Microsoft-ID registration uses
 with loopback tests and follows Visual Basic 6 in what `SendData`
 and `GetData` do with each type (arrays of bytes included), in the order of
 the events (`SendProgress` included), in the errors, and in the search for
-the address of a name, which does not stop the program. Standalone COM shares one `RemoteHost`
-value between the named and default dispatch members and validates
-`Protocol`, `LocalPort`, and `RemotePort`. Functional sockets are
-available through the WFC evaluator.
-The socket layer rejects invalid ports and detects failed connection polls.
+the address of a name, which does not stop the program. Ports, `Bind`, the
+handle, wrong arguments and the error texts follow Visual Basic 6 as well.
+
+The control that a COM client creates from `mswinsck.ocx` has the same sockets:
+it connects, listens, accepts, sends and receives (TCP and UDP) and raises
+its events, without a form and without the WFC runtime. The thread that made
+it has to run a message loop, as with the original.
 
 See the [completion plan](COMPLETION-PLAN.md) for milestones, increments,
 evidence and exit criteria; the [M1 evidence inventory](M1-EVIDENCE.md)
@@ -23,13 +25,18 @@ proposed; unchecked work and reference behavior are not yet verified.
 Winsock for WFC: the native replacement for `mswinsck.ocx` (library MSWinsockLib).
 
 - `src/mswinsck_tables.cpp` the member table of the control.
-- `src/winsock_io.cpp` the non-blocking socket layer; it stays in the program
-  (target `wfc_mswinsck_io`), not in the DLL.
+- `src/winsock_io.cpp` the non-blocking socket layer.
+- `src/engine.cpp` and `include/wfc/mswinsck/engine.hpp` the behaviour of the
+  control: states, ports, errors and the order of the events. Both files are
+  the target `wfc_mswinsck_io`, which is linked into the DLL and into the
+  program that hosts the WFC evaluator.
+- `src/com_winsock.hpp` the control for COM clients: Variants and event sinks
+  around the engine, with a timer that looks at the sockets.
 - `include/wfc/mswinsck/mswinsck.hpp` the accessor `wfc::ui::mswinsck_classes()`.
-- `include/wfc/mswinsck/mswinsck.inc` the behaviour of the control: the
-  properties, methods and events, compiled into the WFC evaluator, which
-  includes it (`src/interpreter/forms.cpp`). It uses the evaluator's internal
-  types, so it builds only inside WFC.
+- `include/wfc/mswinsck/mswinsck.inc` the control for the WFC evaluator: its
+  values and events around the engine. The evaluator includes it
+  (`src/interpreter/forms.cpp`); it uses the evaluator's internal types, so it
+  builds only inside WFC.
 - `include/wfc/ocx/control_class.hpp` the table types, identical in every WFC
   control library (a WFC test checks the copies).
 - `VERSION` the library version, stamped into `mswinsck.ocx`.
@@ -110,8 +117,7 @@ DLL's version resource (`FileVersion`, `Comments`).
 `regsvr32 mswinsck.ocx` (`/u` to remove) writes `Software\WFC\Libraries\mswinsck`
 (version, target, path) and, for every control, a class under WFC's own ProgID and class id (`WFC.<Library>.<Class>`) with the DLL as in-process server. `WFC_REGISTER_SCOPE=user|machine` picks the registry
 (default: the machine, the user when that is not writable). With `WFC_REGISTER_MICROSOFT_IDS=1` the controls are also served under the Microsoft ProgIDs and class ids; what was registered there before is saved and restored by `regsvr32 /u`. `DllGetClassObject` returns a class factory whose objects are late-bound (IDispatch)
-controls built from the member table, with the rules of `Protocol`, `LocalPort`, `RemotePort` and
-`RemoteHost`. They open no socket: the connections work in programs run or compiled by WFC.
+controls built from the member table, with working sockets and events.
 
 Each library is also a WPM package of its own (`wfc-mswinsck`), whose install script
 copies the DLL to `lib\wfcmswinsck\<version>\<arch>` of the WFC installation and

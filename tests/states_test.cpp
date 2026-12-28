@@ -35,11 +35,13 @@ int main() {
     expect(check_listen(S::closed, false) == Result::ok &&
                check_listen(S::open, false) == Result::ok &&
                check_listen(S::listening, false) == Result::ok &&
-               check_listen(S::connected, false) == Result::invalid_operation,
+               check_listen(S::connected, false) == Result::already_open &&
+               error_number(Result::already_open) == 10037,
            "Listen from Closed, Open or Listening");
-    expect(check_listen(S::closed, true) == Result::invalid_state &&
-               check_listen(S::connected, true) == Result::invalid_operation,
-           "Listen is for TCP; the state is checked first");
+    expect(check_listen(S::closed, true) == Result::wrong_protocol &&
+               check_listen(S::open, true) == Result::wrong_protocol &&
+               error_number(Result::wrong_protocol) == 40026,
+           "Listen is for TCP");
 
     expect(check_closed(S::closed) == Result::ok &&
                check_closed(S::open) == Result::invalid_operation &&

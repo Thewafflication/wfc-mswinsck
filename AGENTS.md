@@ -49,4 +49,8 @@ submodule (see `docs/WSP-ADOPTION.md`).
   `tests/run-tc-NNNN.ps1`), both numbered from 0001 in this repository's own
   namespace (`docs/id-map.md` has the old WFC identifiers); keep identifiers
   stable and never reuse one (WSP artifact identifiers).
+- Tests that open sockets use the loopback address only: bind to `127.0.0.1`,
+  or set `WFC_LAN_ADDRESS=127.0.0.1` in the program itself and in its CTest
+  entry. A socket that listens on every address makes Windows ask the owner
+  about its firewall for each new path of the program.
 - `VERSION` is the library version; a release tag is the owner's decision.

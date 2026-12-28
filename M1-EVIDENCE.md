@@ -9,10 +9,10 @@ ProgID in [COMPATIBILITY.md](COMPATIBILITY.md) match the captured type library
 and the 32-bit registry of the installed 6.00.8169 control. Its SHA-256 is
 `BF7E47C16D7E1C0E88534F4EF95E09D0FD821ED1A06B0D95A389B35364B63FF5`.
 The documented 6.1.98 target label still needs reconciliation.
-WFC integrates the socket layer; the standalone COM
-factory creates table-driven objects without sockets or socket events. The
-table lists 25 member rows and seven events; state, error and event parity is not
-measured. REQ-0001 records the current network behavior and limitations.
+WFC and the standalone COM factory share one engine with sockets and events
+(since 2026-12-28; before that the COM objects had none). The
+table lists 25 member rows and seven events; state, error and event behavior is
+measured by `control-probe-7` and `control-probe-11` of WFC. REQ-0001 records the current network behavior and limitations.
 The [surface comparison](TYPELIB-COMPARISON.md) records the old table.
 Version 0.6.3 uses the captured names, kinds, types, dispatch IDs and parameter
 metadata for all 25 member rows and seven events. TC-0001 checks every
@@ -33,7 +33,7 @@ for scope and the test index for actual execution paths.
 
 | Requirement | Subject | Test IDs named in record |
 | --- | --- | --- |
-| [REQ-0001](requirements/req-0001-winsock-control.md) | Winsock control (`MSWinsockLib.Winsock`) | TC-0001, TC-0002, TC-0003, TC-0005 |
+| [REQ-0001](requirements/req-0001-winsock-control.md) | Winsock control (`MSWinsockLib.Winsock`) | TC-0001, TC-0002, TC-0003, TC-0004, TC-0005, TC-0006 |
 | [REQ-0002](requirements/req-0002-library-dll-registration.md) | Library DLL and registration with Windows | TC-0004 |
 
 ## State and behavior evidence
@@ -44,10 +44,10 @@ kinds and dispatch IDs in the current build.
 
 | Boundary | Current evidence | Open reference work |
 | --- | --- | --- |
-| State guards | TC-0002 checks 40006 and 40020, Listen from Closed/Open, and the Closed guard for Bind, Connect, Accept and Protocol | Compare rejection order and transitional states |
-| TCP and UDP transport | TC-0003 exercises the socket layer over loopback | Compare Winsock control results and errors |
-| Evaluator calls and events | TC-0005 exercises TCP connection and data, UDP exchange and buffer behavior | Compared by `control-probe-7` of WFC (2026-12-16); socket options remain |
-| Standalone COM | TC-0004 covers activation, registration and the default host property | Functional COM sockets and events |
+| State guards | TC-0002 checks 40006 and 40020, Listen from Closed/Open, and the Closed guard for Bind, Connect, Accept and Protocol | Compared by `control-probe-11` of WFC (2026-12-28) |
+| TCP and UDP transport | TC-0003 exercises the socket layer over loopback | Compared by the probes of WFC; TC-0006 keeps the results |
+| Evaluator calls and events | TC-0005 exercises TCP connection and data, UDP exchange and buffer behavior | Compared by `control-probe-7` (2026-12-16) and `control-probe-11` (2026-12-28) of WFC |
+| Standalone COM | TC-0004 covers activation, registration, the default host property, sockets and events | A Microsoft-compiled client |
 
 M1 records the installed reference, surface and current evidence.
 M2 compares runtime behavior on that reference. See the

@@ -49,11 +49,15 @@ item is present, tested and passing in CI; an unchecked one is planned.
 - [x] Arrays of bytes and the other types in `SendData` and `GetData`,
       `SendProgress`, the search for an address without stopping the program,
       and the order of the events, as measured with Visual Basic 6.
-- [ ] The rest of the behaviour moves out of the evaluator
-      (`include/wfc/mswinsck/mswinsck.inc`): the sockets, the events and
-      the data (GetData, PeekData) and the COM objects' methods.
+- [x] The rest of the behaviour moved out of the evaluator into
+      `src/engine.cpp`: the sockets, the events and the data. The COM objects
+      (`src/com_winsock.hpp`) use the same engine, so their methods and events
+      work without a form.
+- [x] Socket options, the handle, ports, `Bind` and wrong arguments as
+      measured with Visual Basic 6.
 - [x] A C test creates the control through COM and calls a few members
-      (`wfc_check_create` in `tests/dll_check.h`).
+      (`wfc_check_create` in `tests/dll_check.h`) and lets controls talk to
+      each other.
 
 ## 0.8: Microsoft ids verified
 
