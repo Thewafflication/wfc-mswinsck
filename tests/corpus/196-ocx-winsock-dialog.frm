@@ -52,6 +52,7 @@ End
 Attribute VB_Name = "Form1"
 Option Explicit
 Private mGot As String
+Public Loads As Long
 
 Private Sub Form_Load()
     On Error Resume Next
@@ -145,6 +146,7 @@ Private Sub wsUdpA_DataArrival(ByVal bytesTotal As Long)
     Dialog1.CancelError = False
     Dialog1.ShowSave
     Debug.Print "save cancelled quietly"; Err.Number
+    Load Form2
 End Sub
 
 Private Sub wsClient_Error(ByVal Number As Integer, Description As String, ByVal Scode As Long, ByVal Source As String, ByVal HelpFile As String, ByVal HelpContext As Long, CancelDisplay As Boolean)

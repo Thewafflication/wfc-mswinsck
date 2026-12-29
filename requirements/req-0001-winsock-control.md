@@ -55,6 +55,9 @@ the WFC repository)
   bytesRemaining)` tells what the system took since the last one, and one
   `SendComplete` that nothing is left; no bytes raise
   none. `Accept` of an unknown request raises 10038.
+- **Unload.** The socket closes when the form is unloaded, also by the handler
+  of an event of the control; a form that is loaded again has a closed control
+  with the values of the form file.
 - **UDP.** `Bind` and `Connect` open the socket (state 1); `SendData` sends a
   datagram to `RemoteHost` and `RemotePort`, without bytes none and no error;
   no host raises 10047, a name without an address 10014 and more than 65507 bytes 10040; an arriving datagram sets `RemoteHostIP` and

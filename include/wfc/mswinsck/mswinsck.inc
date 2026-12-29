@@ -72,6 +72,9 @@ struct WinsockState final : OcxState, wfc::mswinsck::Host {
     }
 
     void store() {
+        if (control->comctl->ocx.get() != this) {
+            return;  // the handler of an event unloaded the form
+        }
         const auto& own = engine.properties();
         const auto whole = [&](const char* name, const long value) {
             control->values[name] = Value{static_cast<Integer>(value)};
@@ -153,7 +156,14 @@ std::vector<std::weak_ptr<InstanceData>>& live_sockets() {
             made->engine.watch([host = runtime.host.get()] { host->wake(); });
         }
         control.comctl->ocx = std::move(made);
-        live_sockets().push_back(control.self);
+        // The control of a form that is loaded again is there already.
+        auto& sockets = live_sockets();
+        const auto self = control.self.lock();
+        if (std::none_of(sockets.begin(), sockets.end(), [&](const auto& one) {
+                return one.lock() == self;
+            })) {
+            sockets.push_back(control.self);
+        }
     }
     auto state = std::static_pointer_cast<WinsockState>(control.comctl->ocx);
     state->in = &in;
@@ -540,6 +550,19 @@ bool ocx_poll_sockets(Interpreter& in) {
         state->store();
     }
     return true;
+}
+
+// The form of the control is unloaded: its socket goes, and the form has a new
+// one when it is loaded again. An event may be running; its state lives on
+// until it ends, without a socket.
+void ocx_unloaded(ControlObject& control) {
+    if (control.class_key != "winsock" || control.comctl == nullptr ||
+        control.comctl->ocx == nullptr) {
+        return;
+    }
+    const auto state = std::static_pointer_cast<WinsockState>(
+        std::exchange(control.comctl->ocx, nullptr));
+    state->engine.close();
 }
 
 bool ocx_has_sockets() {
