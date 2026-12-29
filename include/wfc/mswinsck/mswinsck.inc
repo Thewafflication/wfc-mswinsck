@@ -23,10 +23,12 @@ constexpr const char* kWrongArgumentsText =
 // no such value.
 [[nodiscard]] std::optional<Value> converted(Interpreter& in, Value value,
                                              const char* type) {
-    if (std::holds_alternative<ObjectInstance>(value)) {
-        value = Value{FormSupport::text_of(value)};  // its default property
-    } else if (std::holds_alternative<Empty>(value) &&
-               std::string_view{type} != "String") {
+    if (std::holds_alternative<ObjectInstance>(value) &&
+        !FormSupport::resolve(in, value)) {  // its default property
+        return std::nullopt;
+    }
+    if (std::holds_alternative<Empty>(value) &&
+        std::string_view{type} != "String") {
         value = Value{Integer{0}};
     }
     NativeFailure failure;
@@ -49,22 +51,23 @@ struct WinsockState final : OcxState, wfc::mswinsck::Host {
         if (engine.properties().state != wfc::mswinsck::SocketState::closed) {
             return;
         }
+        // All of them first: each one set writes the others back (store).
+        const long protocol = property_whole(*control, "protocol");
+        const long local_port = property_whole(*control, "localport");
+        const long remote_port = property_whole(*control, "remoteport");
+        const std::string remote_host = property_text(*control, "remotehost");
         const auto& own = engine.properties();
-        if (const long value = property_whole(*control, "protocol");
-            value != own.protocol) {
-            static_cast<void>(engine.set_protocol(value));
+        if (protocol != own.protocol) {
+            static_cast<void>(engine.set_protocol(protocol));
         }
-        if (const long value = property_whole(*control, "localport");
-            value != own.local_port) {
-            static_cast<void>(engine.set_local_port(value));
+        if (local_port != own.local_port) {
+            static_cast<void>(engine.set_local_port(local_port));
         }
-        if (const long value = property_whole(*control, "remoteport");
-            value != own.remote_port) {
-            static_cast<void>(engine.set_remote_port(value));
+        if (remote_port != own.remote_port) {
+            static_cast<void>(engine.set_remote_port(remote_port));
         }
-        if (const std::string value = property_text(*control, "remotehost");
-            value != own.remote_host) {
-            static_cast<void>(engine.set_remote_host(value));
+        if (remote_host != own.remote_host) {
+            static_cast<void>(engine.set_remote_host(remote_host));
         }
     }
 
@@ -418,6 +421,10 @@ bool winsock_get(Interpreter& in, ControlObject& self, const std::string& member
     if (member == "senddata") {
         if (const auto refused = engine.check_send()) {
             return done(refused);
+        }
+        if (std::holds_alternative<ObjectInstance>(arguments[0].value) &&
+            !FormSupport::resolve(in, arguments[0].value)) {
+            return done(refusal(Result::unsupported_type));
         }
         const auto wire =
             wire_bytes(arguments[0].lent_array &&

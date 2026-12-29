@@ -214,9 +214,9 @@ void datagrams() {
     // Without the virtual LAN there is no host to send to. The socket has its
     // address already, so it stays on the loopback address.
     SetEnvironmentVariableA("WFC_LAN_ADDRESS", nullptr);
-    expect(!sender.engine.set_remote_host("") &&
+    expect(!sender.engine.set_remote_host("") && !sender.engine.send("") &&
                sender.engine.send("x").number == 10047,
-           "a datagram to no host");
+           "a datagram to no host; an empty one goes nowhere");
     SetEnvironmentVariableA("WFC_LAN_ADDRESS", "127.0.0.1");
 }
 

@@ -5,6 +5,8 @@ connecting 6
 connect twice 40020 
 localipTrueTrue
 udp 1 
+form 127.0.0.9 5  7  1 
+text box 127.0.0.1
 request
 accepted 7 
 client connected 7 

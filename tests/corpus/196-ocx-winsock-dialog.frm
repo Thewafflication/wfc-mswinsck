@@ -33,6 +33,21 @@ Begin VB.Form Form1
       Top             =   120
       Protocol        =   1
    End
+   Begin MSWinsockLib.Winsock wsForm
+      Left            =   3120
+      Top             =   720
+      Protocol        =   1
+      RemoteHost      =   "127.0.0.9"
+      RemotePort      =   5
+      LocalPort       =   7
+   End
+   Begin VB.TextBox txtHost
+      Height          =   300
+      Left            =   120
+      Text            =   "127.0.0.1"
+      Top             =   720
+      Width           =   1200
+   End
 End
 Attribute VB_Name = "Form1"
 Option Explicit
@@ -59,6 +74,10 @@ Private Sub Form_Load()
     wsUdpB.RemoteHost = "127.0.0.1"
     wsUdpB.RemotePort = wsUdpA.LocalPort
     Debug.Print "udp"; wsUdpA.State
+    ' The values of the form file, and those of the default property.
+    Debug.Print "form "; wsForm.RemoteHost; wsForm.RemotePort; wsForm.LocalPort; wsForm.Protocol
+    wsForm.RemoteHost = txtHost
+    Debug.Print "text box "; wsForm.RemoteHost
 End Sub
 
 Private Sub wsListen_ConnectionRequest(ByVal requestID As Long)

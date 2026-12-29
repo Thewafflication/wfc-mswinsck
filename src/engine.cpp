@@ -333,11 +333,11 @@ Failure Engine::send(const std::string& bytes) {
     if (own_.state == SocketState::closed) {
         set_state(SocketState::open);
     }
+    if (bytes.empty()) {
+        return {};  // nothing goes out, so nobody asks for the host
+    }
     if (own_.remote_host.empty() && !net::virtual_lan()) {
         return socket_failure(kNoFamily);
-    }
-    if (bytes.empty()) {
-        return {};  // nothing goes out
     }
     if (!net::send_to(socket_, bytes, own_.remote_host,
                       static_cast<int>(own_.remote_port), error)) {
