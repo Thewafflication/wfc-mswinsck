@@ -11,6 +11,7 @@
 #include <wfc/mswinsck/winsock_io.hpp>
 
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -91,6 +92,10 @@ public:
     [[nodiscard]] Failure receive(std::size_t width, const double* most,
                                   bool peek, std::string& bytes);
 
+    // Has `call` run in the message loop whenever poll() has something to do
+    // (see net::Watcher). Without it the host polls when it likes.
+    void watch(std::function<void()> call);
+
     // One look at the socket. False when the host said so.
     [[nodiscard]] bool poll();
 
@@ -110,14 +115,22 @@ private:
     [[nodiscard]] bool poll_stream();
     [[nodiscard]] bool poll_datagrams();
     void start_connection(const std::string& address);
+    void send_more();
+    void drop_outgoing();
+    void wake();
+    void watch_socket();
 
     Host& host_;
     Properties own_;
     net::Handle socket_{net::kInvalid};
     std::string received_;
     std::unique_ptr<net::Lookup> lookup_;
-    long sent_{0};          // taken by SendData, not told yet
-    int connect_error_{0};  // Connect failed at once, not told yet
+    std::unique_ptr<net::Watcher> watcher_;
+    std::string outgoing_;  // taken by SendData
+    std::size_t gone_{0};   // of these, given to the system
+    std::size_t told_{0};   // of these, told by SendProgress
+    bool sending_{false};   // SendComplete is still to come
+    int connect_error_{0};  // a call failed at once, not told yet
     bool bound_{false};
     bool port_given_{false};  // the system chose LocalPort, until Close
 };

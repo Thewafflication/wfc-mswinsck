@@ -1,7 +1,7 @@
 // The Winsock control when a COM client creates it (wfc/ocx/class_factory.hpp):
 // the engine of the library (engine.hpp) with Variants for values and events
-// for the sinks. The control looks at its sockets by a timer, so the thread
-// that made it has to get its messages, as with the original. Windows only;
+// for the sinks. The system tells of news in messages, so the thread that made
+// the control has to get its messages, as with the original. Windows only;
 // internal to the library.
 
 #ifndef WFC_MSWINSCK_COM_WINSOCK_HPP
@@ -134,15 +134,13 @@ inline bool bytes_variant(const std::string& bytes, const long type,
     return true;
 }
 
-// The engine and the way to the sinks. The behaviour and the timer both hold
-// it, so an event may release the control while the timer still runs.
+// The engine and the way to the sinks. A look at the sockets holds it too, so
+// an event may release the control.
 class WinsockCore final : public Host,
                           public std::enable_shared_from_this<WinsockCore> {
 public:
     using Raiser = std::function<void(const std::string& name,
                                       std::vector<VARIANT>& arguments)>;
-
-    ~WinsockCore() override { stop(); }
 
     [[nodiscard]] Engine& engine() { return engine_; }
     void attach(Raiser raiser) { raiser_ = std::move(raiser); }
@@ -150,23 +148,19 @@ public:
     // The control is gone: no more events.
     void detach() {
         raiser_ = nullptr;
-        stop();
+        engine_.close();
     }
 
-    void changed() override {
-        if (!engine_.awake() || raiser_ == nullptr) {
-            stop();
-            return;
-        }
-        if (window_ != nullptr) {
-            return;
-        }
-        window_ = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0,
-                                  HWND_MESSAGE, nullptr, nullptr, nullptr);
-        if (window_ != nullptr) {
-            SetTimer(window_, reinterpret_cast<UINT_PTR>(this), kPeriod, look);
-        }
+    // The control was made: has its sockets looked at from now on.
+    void start() {
+        engine_.watch([weak = weak_from_this()] {
+            if (const auto core = weak.lock(); core != nullptr) {
+                static_cast<void>(core->engine_.poll());
+            }
+        });
     }
+
+    void changed() override {}
 
     bool on_error(const int number, const std::string& text) override {
         BSTR description = wide_text(text);
@@ -211,20 +205,6 @@ public:
     bool on_send_complete() override { return raise_longs("SendComplete", {}); }
 
 private:
-    static constexpr UINT kPeriod = 10;  // milliseconds
-
-    static void CALLBACK look(HWND, UINT, const UINT_PTR id, DWORD) {
-        // The window, and the timer with it, ends before the core does.
-        auto core = reinterpret_cast<WinsockCore*>(id)->shared_from_this();
-        static_cast<void>(core->engine_.poll());
-    }
-
-    void stop() {
-        if (window_ != nullptr) {
-            DestroyWindow(std::exchange(window_, nullptr));
-        }
-    }
-
     [[nodiscard]] bool raise(const char* name,
                              std::vector<VARIANT>& arguments) {
         if (raiser_ == nullptr) {
@@ -250,7 +230,6 @@ private:
 
     Engine engine_{*this};
     Raiser raiser_;
-    HWND window_{nullptr};
 };
 
 class WinsockBehaviour final : public wfc::com::Behaviour {
@@ -259,6 +238,7 @@ public:
 
     void attach(WinsockCore::Raiser raiser) override {
         core_->attach(std::move(raiser));
+        core_->start();
     }
 
     HRESULT put(const std::string& member, const Index&, const VARIANT& value,
@@ -387,13 +367,26 @@ public:
         return S_FALSE;
     }
 
+    void describe(const long error, EXCEPINFO& exception) override {
+        SysReAllocString(&exception.bstrSource, L"Winsock");
+        SysFreeString(exception.bstrDescription);
+        exception.bstrDescription = wide_text(refusal_);
+        exception.dwHelpContext = static_cast<DWORD>(1000000 + error);
+    }
+
 private:
-    static HRESULT failed(const long number, long* error) {
-        *error = number;
+    HRESULT refused(const Failure& failure, long* error) {
+        *error = failure.number;
+        refusal_ = failure.text;
         return E_FAIL;
     }
-    static HRESULT done(const Failure& failure, long* error) {
-        return failure ? failed(failure.number, error) : S_OK;
+    HRESULT failed(const long number, long* error) {
+        return refused(
+            Failure{number, number == 13 ? "Type mismatch" : "Out of memory"},
+            error);
+    }
+    HRESULT done(const Failure& failure, long* error) {
+        return failure ? refused(failure, error) : S_OK;
     }
 
     // An argument by its place in the call; null when it is left out.
@@ -543,6 +536,7 @@ private:
     }
 
     std::shared_ptr<WinsockCore> core_ = std::make_shared<WinsockCore>();
+    std::string refusal_;  // the text of the last one
 };
 
 }  // namespace wfc::mswinsck

@@ -11,10 +11,13 @@ and `GetData` do with each type (arrays of bytes included), in the order of
 the events (`SendProgress` included), in the errors, and in the search for
 the address of a name, which does not stop the program. Ports, `Bind`, the
 handle, wrong arguments and the error texts follow Visual Basic 6 as well.
+Windows tells the control when a socket has news, so events come at once, and
+`SendData` returns without waiting, however much it is given.
 
 The control that a COM client creates from `mswinsck.ocx` has the same sockets:
 it connects, listens, accepts, sends and receives (TCP and UDP) and raises
-its events, without a form and without the WFC runtime. The thread that made
+its events, without a form and without the WFC runtime. A refused call tells
+its client the number, the text and the source `Winsock`. The thread that made
 it has to run a message loop, as with the original.
 
 See the [completion plan](COMPLETION-PLAN.md) for milestones, increments,
@@ -31,7 +34,7 @@ Winsock for WFC: the native replacement for `mswinsck.ocx` (library MSWinsockLib
   the target `wfc_mswinsck_io`, which is linked into the DLL and into the
   program that hosts the WFC evaluator.
 - `src/com_winsock.hpp` the control for COM clients: Variants and event sinks
-  around the engine, with a timer that looks at the sockets.
+  around the engine.
 - `include/wfc/mswinsck/mswinsck.hpp` the accessor `wfc::ui::mswinsck_classes()`.
 - `include/wfc/mswinsck/mswinsck.inc` the control for the WFC evaluator: its
   values and events around the engine. The evaluator includes it

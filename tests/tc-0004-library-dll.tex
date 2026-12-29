@@ -66,7 +66,8 @@ id.}
   \item Make three controls with a sink each. One listens on the loopback
     address, one accepts in \texttt{ConnectionRequest}, one connects and
     sends five characters; read four as a String and the rest as bytes.
-    Close the client, read once more (error 40006), and connect to the port
+    Close the client, read once more (error 40006 with
+    its text), and connect to the port
     where nobody listens any more (\texttt{Error} 10061). Release a control
     that still listens. Check the events of each control in their order.
 \end{enumerate}}

@@ -331,7 +331,7 @@ long receive(const Handle handle, std::string& data, int& error) {
     error = 0;
     char buffer[8192];
     long total = 0;
-    for (;;) {
+    while (static_cast<std::size_t>(total) < kPiece) {
         const int count = recv(native(handle), buffer, sizeof(buffer), 0);
         if (count > 0) {
             data.append(buffer, static_cast<std::size_t>(count));
@@ -339,49 +339,120 @@ long receive(const Handle handle, std::string& data, int& error) {
             continue;
         }
         if (count == 0) {
-            return total > 0 ? total : 0;  // closed after the data, if any
+            return total;  // closed, but the data come first
         }
         const int code = WSAGetLastError();
-        if (would_block(code)) {
-            return total > 0 ? total : -1;
+        if (!would_block(code)) {
+            error = code;
         }
-        error = code;
         return total > 0 ? total : -1;
     }
+    return total;
 }
 
-bool send(const Handle handle, const std::string& data, int& error) {
-    std::size_t sent = 0;
+long send(const Handle handle, const std::string& data, const std::size_t from,
+          int& error) {
+    std::size_t sent = from;
     while (sent < data.size()) {
-        const auto length =
-            std::min(data.size() - sent,
-                     static_cast<std::size_t>(std::numeric_limits<int>::max()));
+        const auto length = std::min(data.size() - sent, kPiece);
         const int count = ::send(native(handle), data.data() + sent,
                                  static_cast<int>(length), 0);
         if (count == SOCKET_ERROR) {
             const int code = WSAGetLastError();
             if (would_block(code)) {
-                fd_set writable;
-                FD_ZERO(&writable);
-                FD_SET(native(handle), &writable);
-                timeval wait{1, 0};
-                if (select(0, nullptr, &writable, nullptr, &wait) ==
-                    SOCKET_ERROR) {
-                    error = WSAGetLastError();
-                    return false;
-                }
-                continue;
+                break;  // the system says when it takes more
             }
             error = code;
-            return false;
-        }
-        if (count == 0) {
-            error = WSAECONNRESET;
-            return false;
+            return -1;
         }
         sent += static_cast<std::size_t>(count);
     }
-    return true;
+    return static_cast<long>(sent - from);
+}
+
+namespace {
+
+// A window that gets the messages of the system about sockets. It is a plain
+// STATIC with its own procedure: a DLL has no window class to take back.
+class SystemWatcher final : public Watcher {
+public:
+    explicit SystemWatcher(std::function<void()> call)
+        : call_(std::move(call)),
+          window_(CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0,
+                                  HWND_MESSAGE, nullptr, nullptr, nullptr)) {
+        if (window_ != nullptr) {
+            SetWindowLongPtrW(window_, GWLP_USERDATA,
+                              reinterpret_cast<LONG_PTR>(this));
+            SetWindowLongPtrW(window_, GWLP_WNDPROC,
+                              reinterpret_cast<LONG_PTR>(&procedure));
+        }
+    }
+    SystemWatcher(const SystemWatcher&) = delete;
+    SystemWatcher& operator=(const SystemWatcher&) = delete;
+    ~SystemWatcher() override {
+        if (window_ != nullptr) {
+            SetWindowLongPtrW(window_, GWLP_USERDATA, 0);
+            DestroyWindow(window_);
+        }
+    }
+
+    [[nodiscard]] bool ready() const { return window_ != nullptr; }
+
+    void watch(const Handle handle) override {
+        WSAAsyncSelect(native(handle), window_, kNews,
+                       FD_READ | FD_WRITE | FD_ACCEPT | FD_CONNECT | FD_CLOSE);
+    }
+    void wake() override {
+        if (!woken_) {
+            woken_ = PostMessageW(window_, kWake, 0, 0) != 0;
+        }
+    }
+    void timer(const bool on) override {
+        if (on != timed_) {
+            timed_ = on;
+            if (on) {
+                SetTimer(window_, 1, 15, nullptr);
+            } else {
+                KillTimer(window_, 1);
+            }
+        }
+    }
+
+private:
+    static constexpr UINT kNews = WM_APP + 1;
+    static constexpr UINT kWake = WM_APP + 2;
+
+    static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam,
+                                      LPARAM lparam) {
+        auto* const self = reinterpret_cast<SystemWatcher*>(
+            GetWindowLongPtrW(window, GWLP_USERDATA));
+        if (self != nullptr &&
+            (message == kNews || message == kWake || message == WM_TIMER)) {
+            if (message == kWake) {
+                self->woken_ = false;
+            }
+            const auto call = self->call_;  // it may end the watcher
+            call();
+            return 0;
+        }
+        return DefWindowProcW(window, message, wparam, lparam);
+    }
+
+    std::function<void()> call_;
+    HWND window_;
+    bool woken_{false};
+    bool timed_{false};
+};
+
+}  // namespace
+
+std::unique_ptr<Watcher> make_watcher(std::function<void()> call) {
+    ensure_started();
+    auto watcher = std::make_unique<SystemWatcher>(std::move(call));
+    if (!watcher->ready()) {
+        return nullptr;
+    }
+    return watcher;
 }
 
 long receive_from(const Handle handle, std::string& data, std::string& address,
@@ -579,9 +650,12 @@ long receive(Handle, std::string&, int& error) {
     error = 10047;
     return -1;
 }
-bool send(Handle, const std::string&, int& error) {
+long send(Handle, const std::string&, std::size_t, int& error) {
     error = 10047;
-    return false;
+    return -1;
+}
+std::unique_ptr<Watcher> make_watcher(std::function<void()>) {
+    return nullptr;
 }
 long receive_from(Handle, std::string&, std::string&, int&, int& error) {
     error = 10047;

@@ -8,8 +8,8 @@
 
 The WFC evaluator uses a nonblocking socket layer with loopback tests and
 follows the measured data, events, errors and socket options of the original.
-COM-created objects use the same engine, with sockets and events. The speed of
-connections is unmeasured.
+COM-created objects use the same engine, with sockets and events. Large
+transfers and the time of an answer are measured (`control-probe-12` of WFC).
 
 This plan defines proposed work, not a claim that compatibility has been
 measured. Scope changes and variances require the relevant owner decision.

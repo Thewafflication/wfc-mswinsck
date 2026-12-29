@@ -4,7 +4,9 @@
 // forms.cpp because winsock2.h must not meet windows.h's winsock.h. Internal
 // to the WFC runtime.
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -51,15 +53,36 @@ public:
 // Whether a pending connection has finished.
 [[nodiscard]] Progress connect_status(Handle handle, int& error);
 
-// Appends what is available to `data`. Returns the bytes added; 0 when the
+// The most bytes one look takes from a socket or gives to it, as the original.
+constexpr std::size_t kPiece = 65536;
+
+// Appends what is available to `data`, one piece at most. Returns the bytes
+// added; 0 when the
 // peer closed the connection; -1 when nothing is available (error 0) or the
 // call failed (error set).
 [[nodiscard]] long receive(Handle handle, std::string& data, int& error);
-[[nodiscard]] bool send(Handle handle, const std::string& data, int& error);
+// Gives the bytes of `data` from `from` on to the system without waiting.
+// Returns how many it took; -1 when the call failed (error set).
+[[nodiscard]] long send(Handle handle, const std::string& data,
+                        std::size_t from, int& error);
 [[nodiscard]] long receive_from(Handle handle, std::string& data,
                                 std::string& address, int& port, int& error);
 [[nodiscard]] bool send_to(Handle handle, const std::string& data,
                            const std::string& host, int port, int& error);
+
+// Tells when there is something to look at: `call` runs in the message loop of
+// the thread that made the watcher, soon after the system has news of a
+// watched socket, after wake() and, while the timer runs, every few
+// milliseconds. `call` may end the watcher.
+class Watcher {
+public:
+    virtual ~Watcher() = default;
+    virtual void watch(Handle handle) = 0;
+    virtual void wake() = 0;
+    virtual void timer(bool on) = 0;
+};
+// Null when the system has no messages for sockets.
+[[nodiscard]] std::unique_ptr<Watcher> make_watcher(std::function<void()> call);
 
 // The peer of a connected socket.
 [[nodiscard]] bool peer(Handle handle, std::string& address, int& port);

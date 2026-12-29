@@ -46,8 +46,13 @@ data and rejects invalid endpoint ports and closed socket handles.
   are measured as well (`control-probe-7`), and so are the socket options, the
   handle, ports, `Bind`, names and wrong arguments (`control-probe-11`, 186 of
   its 189 answers are the same). The few differences are listed in
-  [REQ-0001](requirements/req-0001-winsock-control.md). The speed of
-  connections is not measured.
+  [REQ-0001](requirements/req-0001-winsock-control.md). Large transfers
+  and `Close` while data are on their way are measured too
+  (`control-probe-12`, 36 of 37 answers are the same). An answer over the
+  loopback address takes 1.4 ms (1.0 ms with the original).
+- `Close` right after `SendData`: the original throws the data away, WFC
+  delivers what the system took before it. The rest of a large transfer is
+  lost with both.
 - After a datagram to a port where nobody listens, the original raises
   `DataArrival` with one byte that `GetData` refuses (10054). WFC raises
   nothing.
@@ -56,9 +61,9 @@ data and rejects invalid endpoint ports and closed socket handles.
   `{248DD896-BB45-11CF-9ABC-0080C7E7B78D}` and its registered ProgID is
   `MSWinsock.Winsock.1`. The target label 6.1.98 still needs reconciliation
   with that reference version.
-- COM-created objects have the numbers of the errors, but the description is
-  the general `Control error`. `AboutBox` does nothing. They have no window,
-  no type information and no design-time side, so a form designer or a
+- COM-created objects name no help file in their errors. `AboutBox` does
+  nothing. They have no window, no type information and no design-time side,
+  and only late-bound calls (`IDispatch`) reach them, so a form designer or a
   program compiled against the Microsoft type library cannot host them yet.
 
 ## How it is checked

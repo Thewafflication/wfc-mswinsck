@@ -3,7 +3,7 @@
 **Content type:** Project requirement
 
 **Status:** Proposed (the data, events and errors follow the answers of
-MSWINSCK.OCX under Visual Basic 6, `control-probe-7` and `control-probe-11` of
+MSWINSCK.OCX under Visual Basic 6, `control-probe-7`, `-11` and `-12` of
 the WFC repository)
 
 ## Statement
@@ -50,8 +50,10 @@ the WFC repository)
   accepted by the end of the handler is refused. Incoming bytes are buffered and
   `DataArrival(bytesTotal)` reports the buffered total; the peer closing raises
   `Close` (state 8); what is still in the buffer cannot be read then (40006).
-  After `SendData` has returned, one `SendProgress(bytesSent, bytesRemaining)`
-  and one `SendComplete` tell of everything sent meanwhile; no bytes raise
+  One `DataArrival` comes for at most 65536 new bytes.
+  `SendData` returns at once, whatever the size. Then `SendProgress(bytesSent,
+  bytesRemaining)` tells what the system took since the last one, and one
+  `SendComplete` that nothing is left; no bytes raise
   none. `Accept` of an unknown request raises 10038.
 - **UDP.** `Bind` and `Connect` open the socket (state 1); `SendData` sends a
   datagram to `RemoteHost` and `RemotePort`, without bytes none; no host raises
@@ -70,22 +72,24 @@ the WFC repository)
   bytes do not suffice is zero and leaves them. `maxLen` below 0 raises 10014; one that is no number does not limit.
 - **Variables.** The events also reach `WithEvents` variables, and
   `ObjectEvent` of a `VBControlExtender`.
-- **When events run.** On a real host a timer wakes the loop to poll sockets. A
+- **When events run.** On a real host the system's messages about a socket wake
+  the loop, which then looks at the sockets. A
   scripted headless run polls only in `pump <ms>`, `wait` and DoEvents so that
   event order is deterministic.
 - **COM clients.** The control that `mswinsck.ocx` makes for a COM client does
   all of this through `IDispatch` and raises its events on the sinks that were
-  advised. A timer of the thread that made it looks at the sockets.
+  advised, in the message loop of the thread that made it. A refused call
+  gives the number of the error, its text, the source `Winsock` and the help
+  context of the original.
 
 ## Known limits
 
 IPv4 only; no multicast options. State 5 (host resolved) is not seen by
-programs. Data sent just before `Close` is delivered, where the original drops
-it. `Source` of `Error` is `Winsock`, not a path. A refused `GetData` leaves the
+programs. What the system took of the data sent just before `Close` is
+delivered, where the original drops it all. `Source` of `Error` is `Winsock`, not a path. A refused `GetData` leaves the
 variable as it was. The original raises `DataArrival` with one byte after a
 datagram to a port where nobody listens, and `GetData` gives 10054 then; the
-library raises nothing. A COM client gets the number of an error with a general
-description. In compiled programs a `GetData` into a String variable that
+library raises nothing. Errors name no help file. In compiled programs a `GetData` into a String variable that
 names the type Byte array raises error 13, and a read that fails hands nothing
 back.
 
@@ -101,9 +105,10 @@ back.
 - `TC-0003` checks the socket layer over loopback (TCP and UDP) and the search
   for the address of a name.
 - `TC-0004` lets controls of the DLL connect, send, read and end.
-- `TC-0006` checks the engine over loopback: states, errors, ports and events.
-- WFC runs `control-probe-7` and `control-probe-11`
-  (`TC-MP0010-control-probe-7-interpret`, `-native` and the same for 11)
+- `TC-0006` checks the engine over loopback: states, errors, ports, events and
+  3,000,000 bytes that only the messages of the system move.
+- WFC runs `control-probe-7`, `control-probe-11` and `control-probe-12`
+  (`TC-MP0010-control-probe-7-interpret`, `-native` and the same for the others)
   against the answers of Visual Basic 6.
 - `TC-0005` runs the corpus program `196-ocx-winsock-dialog` (TCP and UDP
   over loopback through the control) with WFC.

@@ -12,7 +12,7 @@ The documented 6.1.98 target label still needs reconciliation.
 WFC and the standalone COM factory share one engine with sockets and events
 (since 2026-12-28; before that the COM objects had none). The
 table lists 25 member rows and seven events; state, error and event behavior is
-measured by `control-probe-7` and `control-probe-11` of WFC. REQ-0001 records the current network behavior and limitations.
+measured by `control-probe-7`, `-11` and `-12` of WFC. REQ-0001 records the current network behavior and limitations.
 The [surface comparison](TYPELIB-COMPARISON.md) records the old table.
 Version 0.6.3 uses the captured names, kinds, types, dispatch IDs and parameter
 metadata for all 25 member rows and seven events. TC-0001 checks every

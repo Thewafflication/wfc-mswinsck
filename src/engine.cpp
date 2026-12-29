@@ -59,8 +59,30 @@ Engine::~Engine() {
     net::close(socket_);
 }
 
+void Engine::watch(std::function<void()> call) {
+    if (watcher_ == nullptr) {
+        watcher_ = net::make_watcher(std::move(call));
+    }
+}
+
+void Engine::watch_socket() {
+    if (watcher_ != nullptr) {
+        watcher_->watch(socket_);
+    }
+}
+
+void Engine::wake() {
+    if (watcher_ != nullptr) {
+        watcher_->wake();
+    }
+}
+
 void Engine::set_state(const SocketState state) {
     own_.state = state;
+    if (watcher_ != nullptr) {
+        // The system sends no message about the search for a name.
+        watcher_->timer(state == SocketState::resolving);
+    }
     host_.changed();
 }
 
@@ -142,6 +164,7 @@ Failure Engine::ensure_socket() {
         return socket_failure(error);
     }
     own_.handle = static_cast<long>(socket_);
+    watch_socket();
     return {};
 }
 
@@ -207,6 +230,7 @@ void Engine::start_connection(const std::string& address) {
     if (net::connect(socket_, address, static_cast<int>(own_.remote_port),
                      found, error) == net::Progress::Failed) {
         connect_error_ = error;
+        wake();
     }
     set_state(SocketState::connecting);
 }
@@ -235,6 +259,7 @@ Failure Engine::connect() {
         lookup_ = net::look_up(host, error);
         if (lookup_ == nullptr) {
             connect_error_ = error;
+            wake();
         }
         set_state(SocketState::resolving);
         return {};
@@ -254,6 +279,8 @@ Failure Engine::accept(const long request) {
     drop_socket();
     socket_ = taken;
     own_.handle = static_cast<long>(taken);
+    watch_socket();
+    wake();  // data may be there already
     std::string address;
     int port = 0;
     if (net::peer(taken, address, port)) {
@@ -269,7 +296,7 @@ void Engine::close() {
     drop_socket();
     lookup_.reset();
     connect_error_ = 0;
-    sent_ = 0;
+    drop_outgoing();
     set_received({});
     if (std::exchange(port_given_, false)) {
         own_.local_port = 0;
@@ -287,13 +314,14 @@ Failure Engine::send(const std::string& bytes) {
     }
     int error = 0;
     if (!udp()) {
-        if (!net::send(socket_, bytes, error)) {
-            // The poll tells it as the Error event.
-            connect_error_ = error;
-            return {};
+        if (!bytes.empty()) {
+            // SendProgress and SendComplete follow when events run, and so
+            // does what the system does not take now.
+            outgoing_ += bytes;
+            sending_ = true;
+            send_more();
+            wake();
         }
-        // SendProgress and SendComplete follow when events run.
-        sent_ += static_cast<long>(bytes.size());
         return {};
     }
     if (!bound_) {
@@ -317,6 +345,27 @@ Failure Engine::send(const std::string& bytes) {
                                                           : error);
     }
     return {};
+}
+
+void Engine::send_more() {
+    if (gone_ == outgoing_.size() || connect_error_ != 0) {
+        return;
+    }
+    int error = 0;
+    const long count = net::send(socket_, outgoing_, gone_, error);
+    if (count < 0) {
+        // The poll tells it as the Error event.
+        connect_error_ = error;
+        return;
+    }
+    gone_ += static_cast<std::size_t>(count);
+}
+
+void Engine::drop_outgoing() {
+    outgoing_.clear();
+    gone_ = 0;
+    told_ = 0;
+    sending_ = false;
 }
 
 Failure Engine::check_receive(bool& nothing) const {
@@ -352,19 +401,34 @@ Failure Engine::receive(const std::size_t width, const double* most,
 bool Engine::fail(const int code) {
     lookup_.reset();
     connect_error_ = 0;
-    sent_ = 0;
+    drop_outgoing();
     set_state(SocketState::error);
     return host_.on_error(code, net::error_text(code));
 }
 
 bool Engine::poll_sent() {
-    // One pair of events for everything sent since the last look.
-    const long sent = std::exchange(sent_, 0);
-    if (sent == 0) {
+    if (!sending_) {
         return true;
     }
-    return host_.on_send_progress(sent, 0) &&
-           (own_.state != SocketState::connected || host_.on_send_complete());
+    send_more();
+    // One SendProgress for everything the system took since the last look.
+    const std::size_t sent = std::exchange(told_, gone_);
+    const std::size_t count = gone_ - sent;
+    const std::size_t left = outgoing_.size() - gone_;
+    if (left == 0) {
+        drop_outgoing();
+    } else if (gone_ > left) {
+        outgoing_.erase(0, gone_);
+        gone_ = 0;
+        told_ = 0;
+    }
+    if (count > 0 && !host_.on_send_progress(static_cast<long>(count),
+                                             static_cast<long>(left))) {
+        return false;
+    }
+    // The handler may have sent more, or closed the control.
+    return left > 0 || sending_ || own_.state != SocketState::connected ||
+           host_.on_send_complete();
 }
 
 bool Engine::poll_lookup() {
@@ -436,9 +500,11 @@ bool Engine::poll_stream() {
     if (count > 0) {
         own_.bytes_received = static_cast<long>(received_.size());
         host_.changed();
+        wake();  // the end may follow, and may be told only once
         return host_.on_data_arrival(own_.bytes_received);
     }
     if (count == 0) {
+        drop_outgoing();  // nobody takes the rest
         set_state(SocketState::closing);
         return host_.on_close();
     }

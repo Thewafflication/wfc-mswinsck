@@ -41,6 +41,11 @@ and in use.}
     name without an address, port 0 and a refused connection.
   \item Exchange a datagram; check that \texttt{Listen}, an empty datagram and
     one that is too long behave as measured.
+  \item Send 3,000,000 bytes over a connection that only the messages of the
+    system move: \texttt{SendData} returns before its events, all bytes arrive
+    in their order, no \texttt{DataArrival} tells more than 65536 bytes that
+    are read at once, and \texttt{SendProgress} adds up before the only
+    \texttt{SendComplete}.
 \end{enumerate}}
 \def\TCExpectedResult{The program exits with status 0 and prints
 \texttt{engine: ok}; no \texttt{FAIL} line is written.}

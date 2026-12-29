@@ -84,17 +84,7 @@ struct WinsockState final : OcxState, wfc::mswinsck::Host {
         control->values["remotehostip"] = Value{own.remote_host_ip};
     }
 
-    void changed() override {
-        store();
-        // A real host sleeps in its message loop: a wake-up timer polls
-        // sockets for as long as one is open.
-        auto& runtime = FormSupport::runtime(*in);
-        if (runtime.headless == nullptr && engine.awake() &&
-            !runtime.sockets_awake) {
-            runtime.host->wake_timer(0, 25);
-            runtime.sockets_awake = true;
-        }
-    }
+    void changed() override { store(); }
 
     // Raises an event for the form and for the variables that hold the
     // control. `event`: its name and those of its parameters, as declared.
@@ -153,7 +143,13 @@ std::vector<std::weak_ptr<InstanceData>>& live_sockets() {
 [[nodiscard]] std::shared_ptr<WinsockState> socket_state(
     Interpreter& in, ControlObject& control) {
     if (control.comctl->ocx == nullptr) {
-        control.comctl->ocx = std::make_shared<WinsockState>();
+        auto made = std::make_shared<WinsockState>();
+        // A real host sleeps in its message loop: news of a socket wake it.
+        if (auto& runtime = FormSupport::runtime(in);
+            runtime.headless == nullptr) {
+            made->engine.watch([host = runtime.host.get()] { host->wake(); });
+        }
+        control.comctl->ocx = std::move(made);
         live_sockets().push_back(control.self);
     }
     auto state = std::static_pointer_cast<WinsockState>(control.comctl->ocx);

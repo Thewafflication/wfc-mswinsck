@@ -71,7 +71,8 @@ void tcp_round_trip() {
            "the peer of the accepted socket");
 
     const std::string payload{"hello\x00\x80\xff", 8};
-    expect(net::send(client, payload, error), "send a binary TCP payload");
+    expect(net::send(client, payload, 0, error) >= 0,
+           "send a binary TCP payload");
     std::string received;
     expect(wait_for([&] {
                return net::receive(accepted, received, error) > 0 &&

@@ -55,6 +55,9 @@ item is present, tested and passing in CI; an unchecked one is planned.
       work without a form.
 - [x] Socket options, the handle, ports, `Bind` and wrong arguments as
       measured with Visual Basic 6.
+- [x] Windows tells the control when a socket has news; `SendData` does not
+      wait, and large transfers go in the parts measured with Visual Basic 6.
+- [x] A refused call tells a COM client the text of the error.
 - [x] A C test creates the control through COM and calls a few members
       (`wfc_check_create` in `tests/dll_check.h`) and lets controls talk to
       each other.

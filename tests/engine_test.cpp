@@ -12,7 +12,9 @@
 
 #include <wfc/mswinsck/engine.hpp>
 
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
@@ -41,6 +43,9 @@ public:
     std::string events;
     std::string read;
     int error{0};
+    long told{0};     // by SendProgress
+    long left{0};     // as the last SendProgress says
+    long largest{0};  // DataArrival
     std::function<void(long)> requested;
 
     [[nodiscard]] S state() const { return engine.properties().state; }
@@ -53,6 +58,7 @@ public:
     bool on_data_arrival(const long total) override {
         std::string bytes;
         const Failure failure = engine.receive(0, nullptr, false, bytes);
+        largest = std::max(largest, total);
         expect(!failure && static_cast<long>(bytes.size()) == total,
                "the event tells the bytes that wait");
         read += bytes;
@@ -66,7 +72,11 @@ public:
         return note("request");
     }
     bool on_close() override { return note("close"); }
-    bool on_send_progress(long, long) override { return note("progress"); }
+    bool on_send_progress(const long sent, const long remaining) override {
+        told += sent;
+        left = remaining;
+        return note("progress");
+    }
     bool on_send_complete() override { return note("complete"); }
 
 private:
@@ -210,6 +220,87 @@ void datagrams() {
     SetEnvironmentVariableA("WFC_LAN_ADDRESS", "127.0.0.1");
 }
 
+// More bytes than the system takes at once. Nobody polls here: the messages
+// of the system alone move them.
+void much_data() {
+    Recorder listener;
+    Recorder server;
+    Recorder client;
+    for (Recorder* const control : {&listener, &server, &client}) {
+        control->engine.watch(
+            [control] { static_cast<void>(control->engine.poll()); });
+    }
+    listener.requested = [&](const long request) {
+        expect(!server.engine.accept(request), "the request is accepted");
+    };
+    const auto messages = [](const std::function<bool()>& done) {
+        const ULONGLONG end = GetTickCount64() + 5000;
+        while (!done() && GetTickCount64() < end) {
+            MSG message;
+            while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != 0) {
+                DispatchMessageW(&message);
+            }
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
+        }
+        return done();
+    };
+    expect(!listener.engine.bind("127.0.0.1") && !listener.engine.listen() &&
+               !client.engine.set_remote_host("127.0.0.1") &&
+               !client.engine.set_remote_port(
+                   listener.engine.properties().local_port) &&
+               !client.engine.connect() && messages([&] {
+                   return client.state() == S::connected &&
+                          server.state() == S::connected;
+               }),
+           "a connection by messages alone");
+    std::string bytes(3000000, ' ');
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        bytes[i] = static_cast<char>(i % 251);
+    }
+    client.events.clear();
+    expect(!client.engine.send(bytes) && client.events.empty(),
+           "SendData returns before its events");
+    expect(messages([&] {
+               return server.read.size() >= bytes.size() &&
+                      client.events.ends_with("complete ");
+           }) &&
+               server.read == bytes,
+           "all bytes arrive in their order");
+    expect(client.told == 3000000 && client.left == 0 &&
+               client.events.find("complete") == client.events.size() - 9,
+           "SendProgress adds up, then SendComplete comes once");
+    expect(server.largest > 0 && server.largest <= 65536,
+           "one DataArrival tells 65536 at most");
+    client.engine.close();
+    expect(messages([&] { return server.state() == S::closing; }),
+           "the end is told");
+
+    // The end comes while the reader is still behind: nobody looks at the
+    // server until all is on its way.
+    for (const std::size_t size : {std::size_t{65536}, std::size_t{200000}}) {
+        server.engine.close();
+        server.read.clear();
+        server.events.clear();
+        client.events.clear();
+        expect(!client.engine.connect() && messages([&] {
+            return client.state() == S::connected &&
+                   server.state() == S::connected;
+        }),
+               "another connection");
+        expect(!client.engine.send(bytes.substr(0, size)), "SendData again");
+        for (int i = 0; i < 500 && !client.events.ends_with("complete "); ++i) {
+            static_cast<void>(client.engine.poll());
+            Sleep(1);
+        }
+        client.engine.close();
+        Sleep(50);
+        expect(messages([&] { return server.state() == S::closing; }) &&
+                   server.read == bytes.substr(0, size) &&
+                   server.events.ends_with("data close "),
+               "the end after data that waited");
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -222,6 +313,7 @@ int main() {
     connection();
     refusals();
     datagrams();
+    much_data();
     if (failures == 0) {
         std::puts("engine: ok");
     }

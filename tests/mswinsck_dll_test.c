@@ -180,6 +180,7 @@ static HRESULT __stdcall sink_names(IDispatch* self, REFIID iid,
 }
 
 /* Calls a method; the arguments come last first. */
+static BSTR told; /* the description of the last refusal */
 static HRESULT call(IDispatch* control, DISPID method, VARIANT* arguments,
                     UINT count, SCODE* error) {
     DISPPARAMS parameters = {arguments, NULL, count, 0};
@@ -189,6 +190,8 @@ static HRESULT call(IDispatch* control, DISPID method, VARIANT* arguments,
                                 &parameters, NULL, &exception, NULL);
     if (error != NULL) {
         *error = exception.scode;
+        SysFreeString(told);
+        told = SysAllocString(exception.bstrDescription);
     }
     SysFreeString(exception.bstrDescription);
     SysFreeString(exception.bstrSource);
@@ -404,7 +407,10 @@ static void check_sockets(const wchar_t* path) {
     if (number_of(client, 8) != 0 || !wait_state(server, 8) ||
         strcmp(sinks[1].events, "DX") != 0 ||
         call(server, 68, arguments, 1, &error) != DISP_E_EXCEPTION ||
-        (unsigned long)error != 0x800a9c46UL) {
+        (unsigned long)error != 0x800a9c46UL || told == NULL ||
+        wcscmp(told,
+               L"Wrong protocol or connection state for the requested "
+               L"transaction or request") != 0) {
         wfc_check_fail("the end of the connection was not told in", path);
     }
     /* Nobody listens on the port any more. */
