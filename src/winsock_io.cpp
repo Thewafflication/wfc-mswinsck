@@ -9,10 +9,12 @@
 #include <ws2tcpip.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #endif
@@ -119,6 +121,113 @@ void trace(const char* what, const std::string& peer, int port,
     return text;
 }
 
+// Windows 7 and Vista search only while the caller waits, and have no way to
+// end a search: the functions for that come from Windows 8. (As imports they
+// would keep the program from starting there.)
+struct SearchFunctions {
+    decltype(&GetAddrInfoExCancel) cancel{};
+    decltype(&GetAddrInfoExOverlappedResult) result{};
+
+    [[nodiscard]] static const SearchFunctions& get() {
+        static const SearchFunctions functions = [] {
+            SearchFunctions found;
+            const HMODULE module = GetModuleHandleW(L"ws2_32.dll");
+            if (module != nullptr) {
+                found.cancel = reinterpret_cast<decltype(found.cancel)>(
+                    reinterpret_cast<void*>(
+                        GetProcAddress(module, "GetAddrInfoExCancel")));
+                found.result = reinterpret_cast<decltype(found.result)>(
+                    reinterpret_cast<void*>(GetProcAddress(
+                        module, "GetAddrInfoExOverlappedResult")));
+            }
+            return found;
+        }();
+        return functions;
+    }
+    [[nodiscard]] bool present() const {
+        return cancel != nullptr && result != nullptr;
+    }
+};
+
+// A search in a thread of its own, for Windows 7 and Vista. Nobody waits for
+// the thread when the search is given up: what it writes to is its own as well.
+class ThreadLookup final : public Lookup {
+public:
+    ThreadLookup() = default;
+    ThreadLookup(const ThreadLookup&) = delete;
+    ThreadLookup& operator=(const ThreadLookup&) = delete;
+    ~ThreadLookup() override {
+        if (thread_ != nullptr) {
+            CloseHandle(thread_);
+        }
+    }
+
+    [[nodiscard]] bool start(const std::string& host, int& error) {
+        ensure_started();
+        auto work = std::make_unique<Work>();
+        work->search = search_;
+        search_->host = host;
+        // The code of the thread stays loaded as long as it runs, also when
+        // this library is a DLL that its program lets go.
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                               reinterpret_cast<LPCWSTR>(&run),
+                               &work->module) == 0) {
+            error = WSAENOBUFS;
+            return false;
+        }
+        thread_ = CreateThread(nullptr, 0, &run, work.get(), 0, nullptr);
+        if (thread_ == nullptr) {
+            FreeLibrary(work->module);
+            error = WSAENOBUFS;
+            return false;
+        }
+        static_cast<void>(work.release());
+        return true;
+    }
+
+    [[nodiscard]] Progress status(std::string& address, int& error) override {
+        if (!search_->done.load()) {
+            return Progress::Pending;
+        }
+        if (search_->error != 0) {
+            error = search_->error;
+            return Progress::Failed;
+        }
+        address = dotted(search_->address.sin_addr);
+        return Progress::Done;
+    }
+
+private:
+    struct Search {
+        std::string host;
+        sockaddr_in address{};
+        int error{};
+        std::atomic<bool> done{};
+    };
+    struct Work {
+        std::shared_ptr<Search> search;
+        HMODULE module{};
+    };
+
+    static DWORD WINAPI run(void* parameter) {
+        HMODULE module = nullptr;
+        {
+            const std::unique_ptr<Work> work(static_cast<Work*>(parameter));
+            module = work->module;
+            auto& search = *work->search;
+            if (!resolve(search.host, 0, search.address, search.error) &&
+                search.error == 0) {
+                search.error = WSAHOST_NOT_FOUND;
+            }
+            search.done.store(true);
+        }
+        FreeLibraryAndExitThread(module, 0);
+    }
+
+    std::shared_ptr<Search> search_ = std::make_shared<Search>();
+    HANDLE thread_{};
+};
+
 class SystemLookup final : public Lookup {
 public:
     SystemLookup() = default;
@@ -127,7 +236,7 @@ public:
     ~SystemLookup() override {
         if (running_) {
             // The system writes to this object until the event is set.
-            GetAddrInfoExCancel(&cancel_);
+            SearchFunctions::get().cancel(&cancel_);
             WaitForSingleObject(overlapped_.hEvent, INFINITE);
         }
         if (found_ != nullptr) {
@@ -166,7 +275,7 @@ public:
                 return Progress::Pending;
             }
             running_ = false;
-            result_ = GetAddrInfoExOverlappedResult(&overlapped_);
+            result_ = SearchFunctions::get().result(&overlapped_);
         }
         if (result_ != 0 || found_ == nullptr) {
             error = result_ != 0 ? result_ : WSAHOST_NOT_FOUND;
@@ -198,6 +307,15 @@ bool is_lookup_error(const int error) {
 }
 
 std::unique_ptr<Lookup> look_up(const std::string& host, int& error) {
+    // (WFC_NET_THREAD_LOOKUP=1 searches as on Windows 7, for the tests.)
+    if (!SearchFunctions::get().present() ||
+        !environment("WFC_NET_THREAD_LOOKUP").empty()) {
+        auto lookup = std::make_unique<ThreadLookup>();
+        if (!lookup->start(host, error)) {
+            return nullptr;
+        }
+        return lookup;
+    }
     auto lookup = std::make_unique<SystemLookup>();
     if (!lookup->start(host, error)) {
         return nullptr;

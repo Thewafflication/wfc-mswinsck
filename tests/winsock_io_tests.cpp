@@ -175,6 +175,10 @@ int main() {
     udp_round_trip();
     names();
     lookups();
+    // As on Windows 7 and Vista, which cannot search by themselves.
+    _putenv_s("WFC_NET_THREAD_LOOKUP", "1");
+    lookups();
+    _putenv_s("WFC_NET_THREAD_LOOKUP", "");
     invalid_endpoints();
     if (failures == 0) {
         std::puts("winsock io: tcp, udp and names are right");
